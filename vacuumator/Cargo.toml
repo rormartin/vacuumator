@@ -6,6 +6,7 @@ description = "Lightweight native Rust Valetudo replacement with minimal embedde
 publish = false
 
 [dependencies]
+base64 = "0.22"
 miio-v1 = { path = "../miio-v1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -9,6 +9,7 @@ publish = false
 aes = "0.8"
 base64 = "0.22"
 cbc = { version = "0.1", features = ["alloc"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 hmac = "0.12"
 md-5 = "0.10"
 serde = { version = "1", features = ["derive"] }

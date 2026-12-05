@@ -1,10 +1,11 @@
-//! Pure-Rust MiIO codec, Dummycloud UDP server, and local RPC client
+//! Pure-Rust MiIO codec, Dummycloud UDP server, RRMap parser, and local RPC client
 //! for Xiaomi Mi Robot Vacuum Gen1 (`rockrobo.vacuum.v1`).
 
 pub mod client;
 pub mod codec;
 pub mod config;
 pub mod dummycloud;
+pub mod map;
 pub mod types;
 
 pub use client::{MiioLocalClient, LOCAL_MIIO_PORT};
@@ -14,4 +15,8 @@ pub use config::{
     DEFAULT_DEVICE_TOKEN_PATH, EXPECTED_V1_MODEL,
 };
 pub use dummycloud::{spawn_dummycloud, DummycloudConfig, DummycloudHandle, DUMMYCLOUD_PORT};
-pub use types::{Consumables, FanSpeed, RobotController, RobotState, RobotStatus};
+pub use map::{mm_to_px, parse_rrmap, px_to_mm, MapData, PointPx, RobotPosePx};
+pub use types::{
+    CarpetMode, CleanSummary, ConsumableKind, Consumables, DndConfig, FanSpeed, RobotController,
+    RobotState, RobotStatus, TimerEntry, ZoneRect,
+};

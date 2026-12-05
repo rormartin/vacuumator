@@ -3,15 +3,15 @@ mod mock;
 
 use http::{serve_http, spawn_fds_receiver, HttpContext};
 use miio_v1::{
-    load_device_conf, load_device_token, spawn_dummycloud, DummycloudConfig, MiioLocalClient,
-    RobotController, DEFAULT_DEVICE_CONF_PATH, DEFAULT_DEVICE_TOKEN_PATH, DUMMYCLOUD_PORT,
-    LOCAL_MIIO_PORT,
+    load_device_conf, load_device_token, spawn_dummycloud, DummycloudConfig, MapData,
+    MiioLocalClient, RobotController, DEFAULT_DEVICE_CONF_PATH, DEFAULT_DEVICE_TOKEN_PATH,
+    DUMMYCLOUD_PORT, LOCAL_MIIO_PORT,
 };
 use mock::MockRobot;
 use std::env;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 fn main() {
     let mut mock_mode = false;
@@ -62,11 +62,15 @@ fn main() {
         }
     }
 
+    let map: Arc<Mutex<Option<MapData>>> = Arc::new(Mutex::new(None));
+
     if mock_mode {
         let listen = listen_addr.unwrap_or_else(|| "127.0.0.1:8080".to_string());
         eprintln!("[vacuumator] starting in MOCK mode (no robot connection)");
+        let robot = Arc::new(MockRobot::new(Arc::clone(&map)));
         let ctx = HttpContext {
-            robot: Arc::new(MockRobot::new()),
+            robot,
+            map,
             cloud_secret: *b"0123456789abcdef",
             spoofed_ip: "127.0.0.1".to_string(),
         };
@@ -91,19 +95,12 @@ fn main() {
     let token = match load_device_token(&device_token_path) {
         Ok(t) => t,
         Err(e) => {
-            eprintln!(
-                "Failed to read {}: {}",
-                device_token_path.display(),
-                e
-            );
+            eprintln!("Failed to read {}: {}", device_token_path.display(), e);
             std::process::exit(1);
         }
     };
 
-    eprintln!(
-        "[vacuumator] loaded model={} did={}",
-        conf.model, conf.did
-    );
+    eprintln!("[vacuumator] loaded model={} did={}", conf.model, conf.did);
 
     let _dc = match spawn_dummycloud(DummycloudConfig {
         bind_addr: dummycloud_addr,
@@ -135,6 +132,7 @@ fn main() {
 
     let ctx = HttpContext {
         robot: client,
+        map,
         cloud_secret: conf.cloud_secret,
         spoofed_ip,
     };

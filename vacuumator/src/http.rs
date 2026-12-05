@@ -1,8 +1,13 @@
-use miio_v1::{build_gslb_response, FanSpeed, RobotController, DUMMYCLOUD_PORT};
+use miio_v1::{
+    build_gslb_response, parse_rrmap, px_to_mm, ConsumableKind, DndConfig, FanSpeed, MapData,
+    RobotController, ZoneRect, DUMMYCLOUD_PORT,
+};
+use serde::Deserialize;
 use serde_json::json;
+use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -11,8 +16,69 @@ const UI_HTML: &str = include_str!("ui.html");
 #[derive(Clone)]
 pub struct HttpContext {
     pub robot: Arc<dyn RobotController>,
+    pub map: Arc<Mutex<Option<MapData>>>,
     pub cloud_secret: [u8; 16],
     pub spoofed_ip: String,
+}
+
+#[derive(Deserialize)]
+struct GotoReq {
+    x_px: f32,
+    y_px: f32,
+}
+
+#[derive(Deserialize)]
+struct ZonePx {
+    x1_px: f32,
+    y1_px: f32,
+    x2_px: f32,
+    y2_px: f32,
+    #[serde(default = "default_iters")]
+    iterations: u8,
+}
+
+fn default_iters() -> u8 {
+    1
+}
+
+#[derive(Deserialize)]
+struct ZonesReq {
+    zones: Vec<ZonePx>,
+}
+
+#[derive(Deserialize)]
+struct ManualMoveReq {
+    velocity: f64,
+    angle_deg: f64,
+}
+
+#[derive(Deserialize)]
+struct CarpetReq {
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+struct VolumeReq {
+    volume: u8,
+}
+
+#[derive(Deserialize)]
+struct AddTimerReq {
+    hour: u8,
+    minute: u8,
+    #[serde(default)]
+    days: Vec<u8>,
+}
+
+#[derive(Deserialize)]
+struct ToggleTimerReq {
+    id: String,
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+struct DeleteTimerReq {
+    id: String,
 }
 
 /// Start a blocking HTTP/1.1 server loop on `bind_addr`.
@@ -62,7 +128,6 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
     let method = parts[0];
     let target = parts[1];
 
-    // Read headers to find Content-Length (needed for PUT /api/miio/fds_upload_handler).
     let mut content_len: usize = 0;
     let mut line = String::new();
     loop {
@@ -78,24 +143,58 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
         }
     }
 
-    // Drain request body (cap at 4 MiB like Valetudo).
+    let mut body = Vec::new();
     if content_len > 0 && content_len <= 4 * 1024 * 1024 {
+        body.reserve(content_len.min(65536));
         let mut limited = reader.take(content_len as u64);
-        let mut sink = [0u8; 4096];
-        while limited.read(&mut sink)? > 0 {}
+        limited.read_to_end(&mut body)?;
     }
 
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
 
     match (method, path) {
-        ("GET", "/") => write_response(&mut stream, "200 OK", "text/html; charset=utf-8", UI_HTML.as_bytes()),
+        ("GET", "/") => {
+            write_response(&mut stream, "200 OK", "text/html; charset=utf-8", UI_HTML.as_bytes())
+        }
         ("GET", "/api/status") => match ctx.robot.status() {
             Ok(st) => write_json(&mut stream, "200 OK", &serde_json::to_value(st).unwrap()),
             Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
         },
-        ("GET", "/api/consumables") => match ctx.robot.consumables() {
-            Ok(c) => write_json(&mut stream, "200 OK", &serde_json::to_value(c).unwrap()),
-            Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
+        ("GET", "/api/map") => {
+            let map_opt = ctx.map.lock().ok().and_then(|g| g.clone());
+            match map_opt {
+                Some(m) => write_json(&mut stream, "200 OK", &serde_json::to_value(m).unwrap()),
+                None => write_json(&mut stream, "200 OK", &json!({ "empty": true })),
+            }
+        }
+        ("POST", "/api/map/poll") => write_cmd(&mut stream, ctx.robot.poll_map()),
+        ("POST", "/api/goto") => match serde_json::from_slice::<GotoReq>(&body) {
+            Ok(req) => {
+                let (x_mm, y_mm) = px_to_mm(req.x_px, req.y_px);
+                write_cmd(&mut stream, ctx.robot.goto(x_mm, y_mm))
+            }
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
+        ("POST", "/api/zones") => match serde_json::from_slice::<ZonesReq>(&body) {
+            Ok(req) => {
+                let zones: Vec<ZoneRect> = req
+                    .zones
+                    .into_iter()
+                    .map(|z| {
+                        let (x1_mm, y1_mm) = px_to_mm(z.x1_px, z.y1_px);
+                        let (x2_mm, y2_mm) = px_to_mm(z.x2_px, z.y2_px);
+                        ZoneRect {
+                            x1_mm,
+                            y1_mm,
+                            x2_mm,
+                            y2_mm,
+                            iterations: z.iterations,
+                        }
+                    })
+                    .collect();
+                write_cmd(&mut stream, ctx.robot.zoned_clean(&zones))
+            }
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
         },
         ("POST", "/api/control/start") => write_cmd(&mut stream, ctx.robot.start()),
         ("POST", "/api/control/pause") => write_cmd(&mut stream, ctx.robot.pause()),
@@ -113,6 +212,78 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
                 ),
             }
         }
+        ("POST", "/api/manual/start") => write_cmd(&mut stream, ctx.robot.rc_start()),
+        ("POST", "/api/manual/move") => match serde_json::from_slice::<ManualMoveReq>(&body) {
+            Ok(req) => write_cmd(&mut stream, ctx.robot.rc_move(req.velocity, req.angle_deg)),
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
+        ("POST", "/api/manual/end") => write_cmd(&mut stream, ctx.robot.rc_end()),
+        ("GET", "/api/consumables") => match ctx.robot.consumables() {
+            Ok(c) => write_json(&mut stream, "200 OK", &serde_json::to_value(c).unwrap()),
+            Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
+        },
+        ("POST", p) if p.starts_with("/api/consumables/reset/") => {
+            let name = &p["/api/consumables/reset/".len()..];
+            match ConsumableKind::from_str_name(name) {
+                Some(kind) => write_cmd(&mut stream, ctx.robot.reset_consumable(kind)),
+                None => write_json(
+                    &mut stream,
+                    "400 Bad Request",
+                    &json!({ "error": format!("unknown consumable '{}'", name) }),
+                ),
+            }
+        }
+        ("GET", "/api/settings") => {
+            let carpet = ctx.robot.carpet_mode().ok();
+            let dnd = ctx.robot.dnd().ok();
+            let volume = ctx.robot.volume().ok();
+            write_json(
+                &mut stream,
+                "200 OK",
+                &json!({
+                    "carpet": carpet,
+                    "dnd": dnd,
+                    "volume": volume,
+                }),
+            )
+        }
+        ("POST", "/api/settings/carpet") => match serde_json::from_slice::<CarpetReq>(&body) {
+            Ok(req) => write_cmd(&mut stream, ctx.robot.set_carpet_mode(req.enabled)),
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
+        ("POST", "/api/settings/dnd") => match serde_json::from_slice::<DndConfig>(&body) {
+            Ok(cfg) => write_cmd(&mut stream, ctx.robot.set_dnd(&cfg)),
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
+        ("POST", "/api/settings/volume") => match serde_json::from_slice::<VolumeReq>(&body) {
+            Ok(req) => write_cmd(&mut stream, ctx.robot.set_volume(req.volume)),
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
+        ("POST", "/api/settings/volume/test") => write_cmd(&mut stream, ctx.robot.test_volume()),
+        ("GET", "/api/timers") => match ctx.robot.timers() {
+            Ok(list) => write_json(&mut stream, "200 OK", &serde_json::to_value(list).unwrap()),
+            Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
+        },
+        ("POST", "/api/timers") => match serde_json::from_slice::<AddTimerReq>(&body) {
+            Ok(req) => match ctx.robot.add_timer(req.hour.min(23), req.minute.min(59), &req.days) {
+                Ok(entry) => write_json(&mut stream, "200 OK", &serde_json::to_value(entry).unwrap()),
+                Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
+            },
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
+        ("POST", "/api/timers/toggle") => match serde_json::from_slice::<ToggleTimerReq>(&body) {
+            Ok(req) => write_cmd(&mut stream, ctx.robot.toggle_timer(&req.id, req.enabled)),
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
+        ("POST", "/api/timers/delete") => match serde_json::from_slice::<DeleteTimerReq>(&body) {
+            Ok(req) => write_cmd(&mut stream, ctx.robot.delete_timer(&req.id)),
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
+        ("GET", "/api/stats") => match ctx.robot.clean_summary() {
+            Ok(sum) => write_json(&mut stream, "200 OK", &serde_json::to_value(sum).unwrap()),
+            Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
+        },
+        ("GET", "/api/sysinfo") => write_json(&mut stream, "200 OK", &read_sysinfo()),
         ("GET", "/gslb") => {
             if query.contains("dm=ott.io.mi.com") {
                 write_response(&mut stream, "501 Not Implemented", "text/plain", b"not implemented")
@@ -126,10 +297,45 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
             }
         }
         ("PUT", p) if p.starts_with("/api/miio/fds_upload_handler") => {
+            if let Ok(parsed) = parse_rrmap(&body) {
+                if let Ok(mut guard) = ctx.map.lock() {
+                    *guard = Some(parsed);
+                }
+            }
             write_response(&mut stream, "200 OK", "text/plain", b"ok")
         }
         _ => write_json(&mut stream, "404 Not Found", &json!({ "error": "not found" })),
     }
+}
+
+fn read_sysinfo() -> serde_json::Value {
+    let mut mem_total_kb = 0u64;
+    let mut mem_free_kb = 0u64;
+    let mut mem_avail_kb = 0u64;
+    if let Ok(meminfo) = fs::read_to_string("/proc/meminfo") {
+        for line in meminfo.lines() {
+            let mut parts = line.split_whitespace();
+            let Some(k) = parts.next() else { continue };
+            let v: u64 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            match k {
+                "MemTotal:" => mem_total_kb = v,
+                "MemFree:" => mem_free_kb = v,
+                "MemAvailable:" => mem_avail_kb = v,
+                _ => {}
+            }
+        }
+    }
+    let uptime_sec: u64 = fs::read_to_string("/proc/uptime")
+        .ok()
+        .and_then(|s| s.split_whitespace().next()?.parse::<f64>().ok())
+        .map(|v| v as u64)
+        .unwrap_or(0);
+
+    json!({
+        "mem_total_mb": mem_total_kb / 1024,
+        "mem_free_mb": if mem_avail_kb > 0 { mem_avail_kb / 1024 } else { mem_free_kb / 1024 },
+        "uptime_sec": uptime_sec,
+    })
 }
 
 fn write_cmd(stream: &mut TcpStream, res: Result<(), String>) -> io::Result<()> {
@@ -144,7 +350,12 @@ fn write_json(stream: &mut TcpStream, status: &str, value: &serde_json::Value) -
     write_response(stream, status, "application/json", &body)
 }
 
-fn write_response(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) -> io::Result<()> {
+fn write_response(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+) -> io::Result<()> {
     let header = format!(
         "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         status,

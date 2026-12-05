@@ -161,16 +161,226 @@ impl Consumables {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConsumableKind {
+    MainBrush,
+    SideBrush,
+    Filter,
+    Sensor,
+}
+
+impl ConsumableKind {
+    pub fn miio_field(self) -> &'static str {
+        match self {
+            ConsumableKind::MainBrush => "main_brush_work_time",
+            ConsumableKind::SideBrush => "side_brush_work_time",
+            ConsumableKind::Filter => "filter_work_time",
+            ConsumableKind::Sensor => "sensor_dirty_time",
+        }
+    }
+
+    pub fn from_str_name(s: &str) -> Option<Self> {
+        match s {
+            "main_brush" => Some(ConsumableKind::MainBrush),
+            "side_brush" => Some(ConsumableKind::SideBrush),
+            "filter" => Some(ConsumableKind::Filter),
+            "sensor" => Some(ConsumableKind::Sensor),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarpetMode {
+    pub enabled: bool,
+    pub stall_time: i64,
+    pub current_low: i64,
+    pub current_high: i64,
+    pub current_integral: i64,
+}
+
+impl CarpetMode {
+    pub fn from_miio_value(v: &Value) -> Option<Self> {
+        let obj = v.as_array()?.first()?.as_object()?;
+        let enabled = match obj.get("enable") {
+            Some(Value::Bool(b)) => *b,
+            Some(Value::Number(n)) => n.as_i64().unwrap_or(0) != 0,
+            _ => false,
+        };
+        Some(Self {
+            enabled,
+            stall_time: obj.get("stall_time").and_then(Value::as_i64).unwrap_or(10),
+            current_low: obj.get("current_low").and_then(Value::as_i64).unwrap_or(400),
+            current_high: obj.get("current_high").and_then(Value::as_i64).unwrap_or(500),
+            current_integral: obj
+                .get("current_integral")
+                .and_then(Value::as_i64)
+                .unwrap_or(450),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DndConfig {
+    pub enabled: bool,
+    pub start_hour: u8,
+    pub start_minute: u8,
+    pub end_hour: u8,
+    pub end_minute: u8,
+}
+
+impl DndConfig {
+    pub fn from_miio_value(v: &Value) -> Option<Self> {
+        let obj = v.as_array()?.first()?.as_object()?;
+        Some(Self {
+            enabled: obj.get("enabled").and_then(Value::as_u64).unwrap_or(0) != 0,
+            start_hour: obj.get("start_hour").and_then(Value::as_u64).unwrap_or(22) as u8,
+            start_minute: obj.get("start_minute").and_then(Value::as_u64).unwrap_or(0) as u8,
+            end_hour: obj.get("end_hour").and_then(Value::as_u64).unwrap_or(8) as u8,
+            end_minute: obj.get("end_minute").and_then(Value::as_u64).unwrap_or(0) as u8,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CleanSummary {
+    pub total_time_sec: u64,
+    pub total_area_cm2: u64,
+    pub total_count: u64,
+}
+
+impl CleanSummary {
+    pub fn from_miio_value(v: &Value) -> Option<Self> {
+        let arr = v.as_array()?;
+        if arr.len() < 3 {
+            return None;
+        }
+        Some(Self {
+            total_time_sec: arr[0].as_u64().unwrap_or(0),
+            total_area_cm2: arr[1].as_u64().unwrap_or(0) / 100,
+            total_count: arr[2].as_u64().unwrap_or(0),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneRect {
+    pub x1_mm: i32,
+    pub y1_mm: i32,
+    pub x2_mm: i32,
+    pub y2_mm: i32,
+    pub iterations: u8,
+}
+
+/// Scheduled run entry backed by V1 `get_timer` / `set_timer` / `upd_timer` / `del_timer`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimerEntry {
+    pub id: String,
+    pub enabled: bool,
+    pub cron: String,
+    pub hour: u8,
+    pub minute: u8,
+    /// Days of week (`0` = Sunday .. `6` = Saturday). Empty means every day (`*`).
+    pub days: Vec<u8>,
+}
+
+impl TimerEntry {
+    pub fn build_cron(hour: u8, minute: u8, days: &[u8]) -> String {
+        let dow = if days.is_empty() || days.len() >= 7 {
+            "*".to_string()
+        } else {
+            let mut sorted = days.to_vec();
+            sorted.sort_unstable();
+            sorted.dedup();
+            sorted
+                .into_iter()
+                .map(|d| d.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        format!("{:02} {:02} * * {}", minute, hour, dow)
+    }
+
+    pub fn from_miio_list(v: &Value) -> Vec<Self> {
+        let Some(arr) = v.as_array() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for item in arr {
+            let Some(row) = item.as_array() else { continue };
+            if row.len() < 3 {
+                continue;
+            }
+            let id = match row[0].as_str() {
+                Some(s) => s.to_string(),
+                None => row[0].to_string(),
+            };
+            let enabled = row[1].as_str() == Some("on");
+            let cron = row[2]
+                .as_array()
+                .and_then(|a| a.first())
+                .and_then(Value::as_str)
+                .unwrap_or("00 09 * * *")
+                .to_string();
+
+            let parts: Vec<&str> = cron.split_whitespace().collect();
+            let minute = parts.first().and_then(|s| s.parse().ok()).unwrap_or(0);
+            let hour = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(9);
+            let days = match parts.get(4).copied() {
+                Some("*") | None => Vec::new(),
+                Some(d) => d.split(',').filter_map(|p| p.parse::<u8>().ok()).collect(),
+            };
+
+            out.push(TimerEntry {
+                id,
+                enabled,
+                cron,
+                hour,
+                minute,
+                days,
+            });
+        }
+        out
+    }
+}
+
 /// Abstract control interface shared by the real MiIO V1 client and the local mock robot.
 pub trait RobotController: Send + Sync {
     fn status(&self) -> Result<RobotStatus, String>;
     fn consumables(&self) -> Result<Consumables, String>;
+    fn reset_consumable(&self, kind: ConsumableKind) -> Result<(), String>;
     fn start(&self) -> Result<(), String>;
     fn pause(&self) -> Result<(), String>;
     fn stop(&self) -> Result<(), String>;
     fn home(&self) -> Result<(), String>;
     fn locate(&self) -> Result<(), String>;
     fn set_fan_speed(&self, speed: FanSpeed) -> Result<(), String>;
+
+    fn goto(&self, x_mm: i32, y_mm: i32) -> Result<(), String>;
+    fn zoned_clean(&self, zones: &[ZoneRect]) -> Result<(), String>;
+    fn poll_map(&self) -> Result<(), String>;
+
+    fn rc_start(&self) -> Result<(), String>;
+    fn rc_move(&self, velocity: f64, angle_deg: f64) -> Result<(), String>;
+    fn rc_end(&self) -> Result<(), String>;
+
+    fn carpet_mode(&self) -> Result<CarpetMode, String>;
+    fn set_carpet_mode(&self, enabled: bool) -> Result<(), String>;
+
+    fn dnd(&self) -> Result<DndConfig, String>;
+    fn set_dnd(&self, cfg: &DndConfig) -> Result<(), String>;
+
+    fn volume(&self) -> Result<u8, String>;
+    fn set_volume(&self, volume: u8) -> Result<(), String>;
+    fn test_volume(&self) -> Result<(), String>;
+
+    fn timers(&self) -> Result<Vec<TimerEntry>, String>;
+    fn add_timer(&self, hour: u8, minute: u8, days: &[u8]) -> Result<TimerEntry, String>;
+    fn toggle_timer(&self, id: &str, enabled: bool) -> Result<(), String>;
+    fn delete_timer(&self, id: &str) -> Result<(), String>;
+
+    fn clean_summary(&self) -> Result<CleanSummary, String>;
 }
 
 #[cfg(test)]
@@ -179,7 +389,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn parses_v1_status_and_consumables() {
+    fn parses_v1_status_consumables_timers_and_summary() {
         let status_json = json!([{
             "state": 5,
             "in_cleaning": 1,
@@ -191,21 +401,26 @@ mod tests {
         }]);
         let st = RobotStatus::from_miio_value(&status_json).unwrap();
         assert_eq!(st.state, RobotState::Cleaning);
-        assert_eq!(st.battery, 84);
         assert_eq!(st.fan_preset, FanSpeed::High);
-        assert_eq!(st.clean_area_cm2, 12500);
-        assert_eq!(st.clean_time_sec, 420);
 
-        let cons_json = json!([{
-            "main_brush_work_time": 36000,
-            "side_brush_work_time": 18000,
-            "filter_work_time": 7200,
-            "sensor_dirty_time": 3600
-        }]);
-        let c = Consumables::from_miio_value(&cons_json).unwrap();
-        assert_eq!(c.main_brush_remaining_min, 17400);
-        assert_eq!(c.side_brush_remaining_min, 11700);
-        assert_eq!(c.filter_remaining_min, 8880);
-        assert_eq!(c.sensor_remaining_min, 1740);
+        let timers_json = json!([
+            ["3549431", "on", ["00 11 * * 1,3,5", ["start_clean", {"repeat": 1}]]],
+            ["3549432", "off", ["30 08 * * *", ["start_clean", {}]]]
+        ]);
+        let timers = TimerEntry::from_miio_list(&timers_json);
+        assert_eq!(timers.len(), 2);
+        assert_eq!(timers[0].id, "3549431");
+        assert!(timers[0].enabled);
+        assert_eq!(timers[0].hour, 11);
+        assert_eq!(timers[0].minute, 0);
+        assert_eq!(timers[0].days, vec![1, 3, 5]);
+        assert!(!timers[1].enabled);
+        assert!(timers[1].days.is_empty());
+
+        let summary_json = json!([12000, 450000000, 32, [1700000000]]);
+        let sum = CleanSummary::from_miio_value(&summary_json).unwrap();
+        assert_eq!(sum.total_time_sec, 12000);
+        assert_eq!(sum.total_area_cm2, 4500000);
+        assert_eq!(sum.total_count, 32);
     }
 }

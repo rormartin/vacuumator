@@ -1,10 +1,15 @@
 use crate::codec::{decode_packet, encode_packet, HELLO_PACKET};
 use crate::config::load_device_token;
-use crate::types::{Consumables, FanSpeed, RobotController, RobotStatus};
+use crate::types::{
+    CarpetMode, CleanSummary, ConsumableKind, Consumables, DndConfig, FanSpeed, RobotController,
+    RobotStatus, TimerEntry, ZoneRect,
+};
 use serde_json::{json, Value};
+use std::f64::consts::PI;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -33,7 +38,8 @@ impl ClientInner {
     }
 
     fn handshake(&mut self) -> io::Result<()> {
-        self.socket.set_read_timeout(Some(Duration::from_millis(300)))?;
+        self.socket
+            .set_read_timeout(Some(Duration::from_millis(300)))?;
         let mut buf = [0u8; 2048];
         for _ in 0..5 {
             self.socket.send_to(&HELLO_PACKET, self.target)?;
@@ -69,7 +75,6 @@ impl ClientInner {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        // Match Valetudo MiioSocket: 100 IDs/sec when clock is synced.
         if now_ms > 2_678_400_000 {
             let candidate = 86_400 + ((now_ms / 10) % (0x7fff_ffff - 86_400)) as u32;
             self.next_id = if candidate <= self.next_id {
@@ -149,13 +154,17 @@ impl ClientInner {
             }
         }
 
-        Err(format!("MiIO RPC '{}' timed out after {} attempts", method, MAX_RETRIES))
+        Err(format!(
+            "MiIO RPC '{}' timed out after {} attempts",
+            method, MAX_RETRIES
+        ))
     }
 }
 
 /// Mutex-serialized local MiIO UDP client (default `127.0.0.1:54321`).
 pub struct MiioLocalClient {
     inner: Mutex<ClientInner>,
+    rc_seqnum: AtomicU32,
 }
 
 impl MiioLocalClient {
@@ -176,11 +185,15 @@ impl MiioLocalClient {
                 stamp: None,
                 next_id: 1,
             }),
+            rc_seqnum: AtomicU32::new(0),
         })
     }
 
     pub fn call(&self, method: &str, params: Value) -> Result<Value, String> {
-        let mut guard = self.inner.lock().map_err(|_| "client mutex poisoned".to_string())?;
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| "client mutex poisoned".to_string())?;
         guard.send_rpc(method, params)
     }
 }
@@ -196,6 +209,11 @@ impl RobotController for MiioLocalClient {
         let res = self.call("get_consumable", json!([]))?;
         Consumables::from_miio_value(&res)
             .ok_or_else(|| format!("unexpected get_consumable payload: {}", res))
+    }
+
+    fn reset_consumable(&self, kind: ConsumableKind) -> Result<(), String> {
+        self.call("reset_consumable", json!([kind.miio_field()]))?;
+        Ok(())
     }
 
     fn start(&self) -> Result<(), String> {
@@ -226,6 +244,168 @@ impl RobotController for MiioLocalClient {
     fn set_fan_speed(&self, speed: FanSpeed) -> Result<(), String> {
         self.call("set_custom_mode", json!([speed.as_v1_value()]))?;
         Ok(())
+    }
+
+    fn goto(&self, x_mm: i32, y_mm: i32) -> Result<(), String> {
+        self.call("app_goto_target", json!([x_mm, y_mm]))?;
+        Ok(())
+    }
+
+    fn zoned_clean(&self, zones: &[ZoneRect]) -> Result<(), String> {
+        if zones.is_empty() || zones.len() > 5 {
+            return Err("zoned_clean requires 1 to 5 zones".to_string());
+        }
+        let params: Vec<Value> = zones
+            .iter()
+            .map(|z| {
+                let x1 = z.x1_mm.min(z.x2_mm);
+                let x2 = z.x1_mm.max(z.x2_mm);
+                let y1 = z.y1_mm.min(z.y2_mm);
+                let y2 = z.y1_mm.max(z.y2_mm);
+                let iters = z.iterations.clamp(1, 3);
+                json!([x1, y1, x2, y2, iters])
+            })
+            .collect();
+        self.call("app_zoned_clean", Value::Array(params))?;
+        Ok(())
+    }
+
+    fn poll_map(&self) -> Result<(), String> {
+        self.call("get_map_v1", json!([]))?;
+        Ok(())
+    }
+
+    fn rc_start(&self) -> Result<(), String> {
+        self.rc_seqnum.store(0, Ordering::Relaxed);
+        self.call("app_rc_start", json!([]))?;
+        Ok(())
+    }
+
+    fn rc_move(&self, velocity: f64, angle_deg: f64) -> Result<(), String> {
+        // V1 firmware ignores velocities >= 0.3 or <= -0.3.
+        let clamped_v = velocity.clamp(-0.29, 0.29);
+        let omega = -(angle_deg * PI / 180.0);
+        let seqnum = self.rc_seqnum.fetch_add(1, Ordering::Relaxed) + 1;
+        self.call(
+            "app_rc_move",
+            json!([{
+                "omega": omega,
+                "velocity": clamped_v,
+                "seqnum": seqnum,
+            }]),
+        )?;
+        Ok(())
+    }
+
+    fn rc_end(&self) -> Result<(), String> {
+        self.call("app_rc_end", json!([]))?;
+        Ok(())
+    }
+
+    fn carpet_mode(&self) -> Result<CarpetMode, String> {
+        let res = self.call("get_carpet_mode", json!([]))?;
+        CarpetMode::from_miio_value(&res)
+            .ok_or_else(|| format!("unexpected get_carpet_mode payload: {}", res))
+    }
+
+    fn set_carpet_mode(&self, enabled: bool) -> Result<(), String> {
+        let cur = self.carpet_mode().unwrap_or(CarpetMode {
+            enabled,
+            stall_time: 10,
+            current_low: 400,
+            current_high: 500,
+            current_integral: 450,
+        });
+        self.call(
+            "set_carpet_mode",
+            json!([{
+                "enable": if enabled { 1 } else { 0 },
+                "stall_time": cur.stall_time,
+                "current_low": cur.current_low,
+                "current_high": cur.current_high,
+                "current_integral": cur.current_integral,
+            }]),
+        )?;
+        Ok(())
+    }
+
+    fn dnd(&self) -> Result<DndConfig, String> {
+        let res = self.call("get_dnd_timer", json!([]))?;
+        DndConfig::from_miio_value(&res)
+            .ok_or_else(|| format!("unexpected get_dnd_timer payload: {}", res))
+    }
+
+    fn set_dnd(&self, cfg: &DndConfig) -> Result<(), String> {
+        if cfg.enabled {
+            self.call(
+                "set_dnd_timer",
+                json!([cfg.start_hour, cfg.start_minute, cfg.end_hour, cfg.end_minute]),
+            )?;
+        } else {
+            self.call("close_dnd_timer", json!([]))?;
+        }
+        Ok(())
+    }
+
+    fn volume(&self) -> Result<u8, String> {
+        let res = self.call("get_sound_volume", json!([]))?;
+        res.as_array()
+            .and_then(|a| a.first())
+            .and_then(Value::as_u64)
+            .map(|v| v.min(100) as u8)
+            .ok_or_else(|| format!("unexpected get_sound_volume payload: {}", res))
+    }
+
+    fn set_volume(&self, volume: u8) -> Result<(), String> {
+        self.call("change_sound_volume", json!([volume.min(100)]))?;
+        Ok(())
+    }
+
+    fn test_volume(&self) -> Result<(), String> {
+        self.call("test_sound_volume", json!([]))?;
+        Ok(())
+    }
+
+    fn timers(&self) -> Result<Vec<TimerEntry>, String> {
+        let res = self.call("get_timer", json!([]))?;
+        Ok(TimerEntry::from_miio_list(&res))
+    }
+
+    fn add_timer(&self, hour: u8, minute: u8, days: &[u8]) -> Result<TimerEntry, String> {
+        let id = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis().to_string())
+            .unwrap_or_else(|_| "1000001".to_string());
+        let cron = TimerEntry::build_cron(hour, minute, days);
+        self.call(
+            "set_timer",
+            json!([[id, [cron, ["start_clean", {}]]]]),
+        )?;
+        Ok(TimerEntry {
+            id,
+            enabled: true,
+            cron,
+            hour,
+            minute,
+            days: days.to_vec(),
+        })
+    }
+
+    fn toggle_timer(&self, id: &str, enabled: bool) -> Result<(), String> {
+        let status = if enabled { "on" } else { "off" };
+        self.call("upd_timer", json!([[id, status]]))?;
+        Ok(())
+    }
+
+    fn delete_timer(&self, id: &str) -> Result<(), String> {
+        self.call("del_timer", json!([id]))?;
+        Ok(())
+    }
+
+    fn clean_summary(&self) -> Result<CleanSummary, String> {
+        let res = self.call("get_clean_summary", json!([]))?;
+        CleanSummary::from_miio_value(&res)
+            .ok_or_else(|| format!("unexpected get_clean_summary payload: {}", res))
     }
 }
 

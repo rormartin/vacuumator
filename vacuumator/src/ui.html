@@ -5,121 +5,589 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vacuumator — Xiaomi V1</title>
 <style>
-  :root { color-scheme: dark light; font-family: system-ui, sans-serif; }
-  body { max-width: 520px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.45; }
-  h1 { font-size: 1.35rem; margin-bottom: 0.25rem; }
-  .sub { opacity: 0.7; font-size: 0.9rem; margin-bottom: 1rem; }
-  .card { border: 1px solid #8884; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
-  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem 1rem; }
-  .label { font-size: 0.8rem; opacity: 0.7; }
-  .val { font-size: 1.15rem; font-weight: 600; }
-  .btns { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
-  button { flex: 1 1 90px; padding: 0.65rem 0.8rem; border-radius: 8px; border: 1px solid #8886;
-           cursor: pointer; font-size: 0.95rem; font-weight: 600; background: transparent; color: inherit; }
-  button:hover { background: #8882; }
-  button.active { border-color: #2b8a3e; background: #2b8a3e33; }
-  #msg { min-height: 1.2rem; font-size: 0.85rem; opacity: 0.85; margin-top: 0.5rem; }
+  :root {
+    --bg: #12151c; --card: #1b202b; --border: #2c3445; --text: #e6ebf5;
+    --muted: #8f9bb3; --accent: #3b82f6; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f3f5f9; --card: #ffffff; --border: #d8dee9; --text: #1c2433;
+      --muted: #5c677d; --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0.9rem; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 1.25rem; }
+  .pills { display: flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; }
+  .pill { padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--card); border: 1px solid var(--border); font-weight: 600; }
+  nav { display: flex; gap: 0.35rem; margin-bottom: 0.85rem; overflow-x: auto; }
+  nav button { flex: 1 0 auto; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1px solid var(--border);
+               background: var(--card); color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+  nav button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem; margin-bottom: 0.85rem; }
+  .card h2 { margin: 0 0 0.6rem 0; font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+  .stat-lbl { font-size: 0.78rem; color: var(--muted); }
+  .stat-val { font-size: 1.05rem; font-weight: 600; }
+  button.btn { padding: 0.55rem 0.85rem; border-radius: 8px; border: 1px solid var(--border);
+               background: transparent; color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+  button.btn:hover { border-color: var(--accent); }
+  button.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.btn.danger { border-color: var(--err); color: var(--err); }
+  button.btn.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .map-box { position: relative; width: 100%; background: #0b0e14; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+  canvas { display: block; width: 100%; height: 360px; touch-action: none; cursor: crosshair; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 82px); gap: 0.5rem; justify-content: center; margin: 0.8rem 0; }
+  .dpad button { height: 64px; font-size: 1.1rem; }
+  .bar-bg { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; margin: 0.35rem 0; }
+  .bar-fill { height: 100%; background: var(--ok); }
+  .timer-item { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+                padding: 0.6rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .timer-item:last-child { border-bottom: none; }
+  .days { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+  .days label { padding: 0.3rem 0.5rem; border: 1px solid var(--border); border-radius: 6px; font-size: 0.82rem; cursor: pointer; }
+  input[type="time"], select { padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px solid var(--border);
+                               background: var(--bg); color: var(--text); font-size: 0.9rem; }
+  #toast { position: fixed; bottom: 1rem; right: 1rem; padding: 0.55rem 0.9rem; border-radius: 8px;
+           background: var(--card); border: 1px solid var(--accent); font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
 </style>
 </head>
 <body>
-  <h1>Vacuumator</h1>
-  <div class="sub">Xiaomi Mi Robot Vacuum Gen1 — Local Control</div>
-
-  <div class="card">
-    <div class="grid">
-      <div><div class="label">State</div><div class="val" id="state">—</div></div>
-      <div><div class="label">Battery</div><div class="val" id="battery">—</div></div>
-      <div><div class="label">Fan Preset</div><div class="val" id="fan">—</div></div>
-      <div><div class="label">Error Code</div><div class="val" id="err">—</div></div>
-      <div><div class="label">Area</div><div class="val" id="area">—</div></div>
-      <div><div class="label">Time</div><div class="val" id="time">—</div></div>
+<div class="wrap">
+  <header>
+    <h1>Vacuumator</h1>
+    <div class="pills">
+      <span class="pill" id="p-state">—</span>
+      <span class="pill" id="p-batt">—%</span>
+      <span class="pill" id="p-err" style="display:none;border-color:var(--err);color:var(--err)">Err 0</span>
     </div>
-  </div>
+  </header>
 
-  <div class="card">
-    <div class="label">Controls</div>
-    <div class="btns">
-      <button onclick="cmd('/api/control/start')">Start</button>
-      <button onclick="cmd('/api/control/pause')">Pause</button>
-      <button onclick="cmd('/api/control/stop')">Stop</button>
-      <button onclick="cmd('/api/control/home')">Home</button>
-      <button onclick="cmd('/api/control/locate')">Locate</button>
-    </div>
-    <div id="msg"></div>
-  </div>
+  <nav id="tabs">
+    <button class="active" data-tab="map">Map</button>
+    <button data-tab="manual">Manual</button>
+    <button data-tab="schedules">Schedules</button>
+    <button data-tab="consumables">Consumables</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
 
-  <div class="card">
-    <div class="label">Fan Speed</div>
-    <div class="btns" id="fan-btns">
-      <button data-fan="min" onclick="cmd('/api/fan/min')">Min</button>
-      <button data-fan="low" onclick="cmd('/api/fan/low')">Low</button>
-      <button data-fan="medium" onclick="cmd('/api/fan/medium')">Medium</button>
-      <button data-fan="high" onclick="cmd('/api/fan/high')">High</button>
-      <button data-fan="max" onclick="cmd('/api/fan/max')">Max</button>
+  <!-- MAP & CONTROL TAB -->
+  <section id="tab-map" class="tab active">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:0.5rem;">
+        <div class="row">
+          <button class="btn selected" data-mode="view" onclick="setMapMode('view')">View</button>
+          <button class="btn" data-mode="goto" onclick="setMapMode('goto')">Go-To</button>
+          <button class="btn" data-mode="zone" onclick="setMapMode('zone')">Zone</button>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="pollMap()">Refresh Map</button>
+        </div>
+      </div>
+      <div class="map-box"><canvas id="mapCanvas"></canvas></div>
+      <div id="zone-bar" class="row" style="display:none;margin-top:0.6rem;">
+        <span class="stat-lbl" id="zone-info">Drag on map to select a zone</span>
+        <select id="zone-iters"><option value="1">1x pass</option><option value="2">2x passes</option><option value="3">3x passes</option></select>
+        <button class="btn primary" onclick="startZoneClean()">Clean Zone</button>
+        <button class="btn" onclick="clearZones()">Clear</button>
+      </div>
+      <div class="grid3" style="margin-top:0.65rem;">
+        <div><div class="stat-lbl">Area</div><div class="stat-val" id="s-area">—</div></div>
+        <div><div class="stat-lbl">Time</div><div class="stat-val" id="s-time">—</div></div>
+        <div><div class="stat-lbl">Fan</div><div class="stat-val" id="s-fan">—</div></div>
+      </div>
     </div>
-  </div>
 
-  <div class="card">
-    <div class="label">Consumables (Remaining)</div>
-    <div class="grid" style="margin-top:0.5rem;">
-      <div><div class="label">Main Brush</div><div class="val" id="c-main">—</div></div>
-      <div><div class="label">Side Brush</div><div class="val" id="c-side">—</div></div>
-      <div><div class="label">Filter</div><div class="val" id="c-filter">—</div></div>
-      <div><div class="label">Sensors</div><div class="val" id="c-sensor">—</div></div>
+    <div class="card">
+      <h2>Controls</h2>
+      <div class="row">
+        <button class="btn primary" onclick="postCmd('/api/control/start')">Start</button>
+        <button class="btn" onclick="postCmd('/api/control/pause')">Pause</button>
+        <button class="btn" onclick="postCmd('/api/control/stop')">Stop</button>
+        <button class="btn" onclick="postCmd('/api/control/home')">Home</button>
+        <button class="btn" onclick="postCmd('/api/control/locate')">Locate</button>
+      </div>
+      <h2 style="margin-top:0.9rem;">Fan Speed</h2>
+      <div class="row" id="fan-btns">
+        <button class="btn" data-fan="min" onclick="postCmd('/api/fan/min')">Min</button>
+        <button class="btn" data-fan="low" onclick="postCmd('/api/fan/low')">Low</button>
+        <button class="btn" data-fan="medium" onclick="postCmd('/api/fan/medium')">Medium</button>
+        <button class="btn" data-fan="high" onclick="postCmd('/api/fan/high')">High</button>
+        <button class="btn" data-fan="max" onclick="postCmd('/api/fan/max')">Max</button>
+      </div>
     </div>
-  </div>
+  </section>
+
+  <!-- MANUAL CONTROL TAB -->
+  <section id="tab-manual" class="tab">
+    <div class="card">
+      <h2>Manual Control</h2>
+      <div class="row" style="margin-bottom:0.5rem;">
+        <button class="btn primary" onclick="postCmd('/api/manual/start')">Enable Remote Control</button>
+        <button class="btn danger" onclick="postCmd('/api/manual/end')">Disable Remote Control</button>
+      </div>
+      <div class="dpad">
+        <div></div>
+        <button class="btn" onclick="rcMove(0.25, 0)">▲</button>
+        <div></div>
+        <button class="btn" onclick="rcMove(0.0, 45)">◀</button>
+        <button class="btn danger" onclick="rcMove(0.0, 0)">■</button>
+        <button class="btn" onclick="rcMove(0.0, -45)">▶</button>
+        <div></div>
+        <button class="btn" onclick="rcMove(-0.2, 0)">▼</button>
+        <div></div>
+      </div>
+      <div class="stat-lbl" style="text-align:center;">Velocity is clamped to ±0.29 m/s for Xiaomi V1 firmware.</div>
+    </div>
+  </section>
+
+  <!-- SCHEDULES TAB -->
+  <section id="tab-schedules" class="tab">
+    <div class="card">
+      <h2>Scheduled Runs (Firmware Timers)</h2>
+      <div id="timer-list"><div class="stat-lbl">Loading...</div></div>
+    </div>
+    <div class="card">
+      <h2>Add Schedule</h2>
+      <div class="row" style="margin-bottom:0.6rem;">
+        <label class="stat-lbl">Time:</label>
+        <input type="time" id="t-time" value="09:00">
+      </div>
+      <div class="days" id="t-days" style="margin-bottom:0.75rem;">
+        <label><input type="checkbox" value="1"> Mon</label>
+        <label><input type="checkbox" value="2"> Tue</label>
+        <label><input type="checkbox" value="3"> Wed</label>
+        <label><input type="checkbox" value="4"> Thu</label>
+        <label><input type="checkbox" value="5"> Fri</label>
+        <label><input type="checkbox" value="6"> Sat</label>
+        <label><input type="checkbox" value="0"> Sun</label>
+      </div>
+      <div class="row">
+        <button class="btn primary" onclick="addTimer()">Add Schedule</button>
+        <span class="stat-lbl">Leave all days unchecked for every day.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONSUMABLES TAB -->
+  <section id="tab-consumables" class="tab">
+    <div class="card">
+      <h2>Consumables</h2>
+      <div id="cons-list"></div>
+    </div>
+  </section>
+
+  <!-- SETTINGS & STATS TAB -->
+  <section id="tab-settings" class="tab">
+    <div class="card">
+      <h2>Robot Settings</h2>
+      <div class="row" style="justify-content:space-between;margin-bottom:0.8rem;">
+        <div><strong>Carpet Mode</strong><div class="stat-lbl">Auto-boost suction on carpets</div></div>
+        <input type="checkbox" id="set-carpet" onchange="saveCarpet()">
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:0.75rem;margin-bottom:0.8rem;">
+        <div class="row" style="justify-content:space-between;margin-bottom:0.5rem;">
+          <div><strong>Do Not Disturb</strong><div class="stat-lbl">Silence voice and scheduled runs</div></div>
+          <input type="checkbox" id="set-dnd-en">
+        </div>
+        <div class="row">
+          <input type="time" id="set-dnd-start" value="22:00">
+          <span>to</span>
+          <input type="time" id="set-dnd-end" value="08:00">
+          <button class="btn" onclick="saveDnd()">Save DND</button>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:0.75rem;">
+        <div class="row" style="justify-content:space-between;">
+          <strong>Speaker Volume (<span id="set-vol-val">—</span>%)</strong>
+          <button class="btn" onclick="postCmd('/api/settings/volume/test')">Test Sound</button>
+        </div>
+        <div class="row" style="margin-top:0.4rem;">
+          <input type="range" id="set-vol" min="0" max="100" value="75" style="flex:1" oninput="$('set-vol-val').textContent=this.value">
+          <button class="btn" onclick="saveVolume()">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Total Statistics & System Info</h2>
+      <div class="grid3" style="margin-bottom:0.6rem;">
+        <div><div class="stat-lbl">Total Area</div><div class="stat-val" id="st-area">—</div></div>
+        <div><div class="stat-lbl">Total Time</div><div class="stat-val" id="st-time">—</div></div>
+        <div><div class="stat-lbl">Cleanups</div><div class="stat-val" id="st-count">—</div></div>
+      </div>
+      <div class="grid2" style="border-top:1px solid var(--border);padding-top:0.6rem;">
+        <div><div class="stat-lbl">Free / Total RAM</div><div class="stat-val" id="sys-ram">—</div></div>
+        <div><div class="stat-lbl">Uptime</div><div class="stat-val" id="sys-up">—</div></div>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="toast"></div>
 
 <script>
 const $ = id => document.getElementById(id);
-function fmtHrs(min) { return Math.round(min / 60) + ' h'; }
+let mapData = null;
+let mapMode = 'view';
+let zones = [];
+let dragStart = null;
+let dragCurr = null;
+let viewTransform = { scale: 1, ox: 0, oy: 0 };
 
-async function refresh() {
-  try {
-    const r = await fetch('/api/status');
-    const s = await r.json();
-    if (s.error) { $('msg').textContent = s.error; return; }
-    $('state').textContent = s.state;
-    $('battery').textContent = s.battery + '%';
-    $('fan').textContent = s.fan_preset + ' (' + s.fan_power + ')';
-    $('err').textContent = s.error_code;
-    $('area').textContent = (s.clean_area_cm2 / 10000).toFixed(1) + ' m²';
-    $('time').textContent = Math.floor(s.clean_time_sec / 60) + ' min';
-    document.querySelectorAll('#fan-btns button').forEach(b => {
-      b.classList.toggle('active', b.dataset.fan === s.fan_preset);
-    });
-  } catch (e) {
-    $('msg').textContent = 'Offline: ' + e;
-  }
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2500);
 }
 
-async function refreshConsumables() {
+// Tabs
+document.querySelectorAll('#tabs button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    $('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'map') drawMap();
+    if (btn.dataset.tab === 'schedules') loadTimers();
+    if (btn.dataset.tab === 'consumables') loadConsumables();
+    if (btn.dataset.tab === 'settings') { loadSettings(); loadStats(); loadSysinfo(); }
+  };
+});
+
+async function apiJson(url, method = 'GET', body = null) {
+  const opts = { method, headers: {} };
+  if (body !== null) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(url, opts);
+  return r.json();
+}
+
+async function postCmd(url, body = null) {
   try {
-    const r = await fetch('/api/consumables');
-    const c = await r.json();
-    if (c.error) return;
-    $('c-main').textContent = fmtHrs(c.main_brush_remaining_min);
-    $('c-side').textContent = fmtHrs(c.side_brush_remaining_min);
-    $('c-filter').textContent = fmtHrs(c.filter_remaining_min);
-    $('c-sensor').textContent = fmtHrs(c.sensor_remaining_min);
+    const d = await apiJson(url, 'POST', body);
+    toast(d.error ? ('Error: ' + d.error) : 'OK');
+    await loadStatus();
+  } catch (e) { toast('Failed: ' + e); }
+}
+
+async function loadStatus() {
+  try {
+    const s = await apiJson('/api/status');
+    if (s.error) return;
+    $('p-state').textContent = s.state;
+    $('p-batt').textContent = s.battery + '%';
+    $('p-err').style.display = s.error_code ? 'inline-block' : 'none';
+    $('p-err').textContent = 'Err ' + s.error_code;
+    $('s-area').textContent = (s.clean_area_cm2 / 10000).toFixed(1) + ' m²';
+    $('s-time').textContent = Math.floor(s.clean_time_sec / 60) + ' min';
+    $('s-fan').textContent = s.fan_preset;
+    document.querySelectorAll('#fan-btns button').forEach(b => {
+      b.classList.toggle('selected', b.dataset.fan === s.fan_preset);
+    });
   } catch (_) {}
 }
 
-async function cmd(path) {
-  $('msg').textContent = 'Sending...';
+// Map rendering & interaction
+function setMapMode(m) {
+  mapMode = m;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('selected', b.dataset.mode === m));
+  $('zone-bar').style.display = m === 'zone' ? 'flex' : 'none';
+  if (m === 'goto') toast('Click on the map to send robot there');
+  if (m === 'zone') toast('Drag on the map to draw a cleaning zone');
+}
+
+async function loadMap() {
   try {
-    const r = await fetch(path, { method: 'POST' });
-    const d = await r.json();
-    $('msg').textContent = d.error ? ('Error: ' + d.error) : 'OK';
-    await refresh();
-  } catch (e) {
-    $('msg').textContent = 'Request failed: ' + e;
+    const m = await apiJson('/api/map');
+    if (!m.empty && m.width > 0) {
+      mapData = m;
+      drawMap();
+    }
+  } catch (_) {}
+}
+
+async function pollMap() {
+  await postCmd('/api/map/poll');
+  await loadMap();
+}
+
+function drawMap() {
+  const canvas = $('mapCanvas');
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width === 0) return;
+  canvas.width = Math.round(rect.width);
+  canvas.height = Math.round(rect.height);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0b0e14';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (!mapData || !mapData.width) {
+    ctx.fillStyle = '#8f9bb3';
+    ctx.font = '14px system-ui';
+    ctx.fillText('No map received yet. Click Refresh Map.', 16, 30);
+    return;
+  }
+
+  const pad = 16;
+  const scale = Math.min(
+    (canvas.width - pad * 2) / mapData.width,
+    (canvas.height - pad * 2) / mapData.height
+  );
+  const ox = (canvas.width - mapData.width * scale) / 2;
+  const oy = (canvas.height - mapData.height * scale) / 2;
+  viewTransform = { scale, ox, oy };
+
+  const toCanvas = (px, py) => [
+    ox + (px - mapData.left) * scale,
+    oy + (py - mapData.top) * scale
+  ];
+
+  // Decode base64 grid (0=empty, 1=wall, 2=floor)
+  const bin = atob(mapData.pixels_b64);
+  const off = document.createElement('canvas');
+  off.width = mapData.width;
+  off.height = mapData.height;
+  const octx = off.getContext('2d');
+  const img = octx.createImageData(mapData.width, mapData.height);
+  for (let i = 0; i < bin.length; i++) {
+    const v = bin.charCodeAt(i);
+    const p = i * 4;
+    if (v === 2) { img.data[p] = 38; img.data[p+1] = 84; img.data[p+2] = 140; img.data[p+3] = 255; }
+    else if (v === 1) { img.data[p] = 148; img.data[p+1] = 197; img.data[p+2] = 255; img.data[p+3] = 255; }
+    else { img.data[p+3] = 0; }
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, ox, oy, mapData.width * scale, mapData.height * scale);
+
+  // Path
+  if (mapData.path && mapData.path.length > 1) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = Math.max(1.5, scale * 0.35);
+    ctx.beginPath();
+    mapData.path.forEach((pt, idx) => {
+      const [cx, cy] = toCanvas(pt.x, pt.y);
+      if (idx === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    });
+    ctx.stroke();
+  }
+
+  // Charger
+  if (mapData.charger) {
+    const [cx, cy] = toCanvas(mapData.charger.x, mapData.charger.y);
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath(); ctx.arc(cx, cy, Math.max(5, scale * 1.4), 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Go-To target
+  if (mapData.goto_target) {
+    const [cx, cy] = toCanvas(mapData.goto_target.x, mapData.goto_target.y);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Robot pose
+  if (mapData.robot) {
+    const [cx, cy] = toCanvas(mapData.robot.x, mapData.robot.y);
+    const r = Math.max(6, scale * 1.8);
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    const rad = (mapData.robot.angle_deg || 0) * Math.PI / 180;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(rad) * r, cy + Math.sin(rad) * r); ctx.stroke();
+  }
+
+  // Drawn zones
+  const drawRect = (z, color) => {
+    const [x1, y1] = toCanvas(Math.min(z.x1_px, z.x2_px), Math.min(z.y1_px, z.y2_px));
+    const [x2, y2] = toCanvas(Math.max(z.x1_px, z.x2_px), Math.max(z.y1_px, z.y2_px));
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+    ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+  };
+  zones.forEach(z => drawRect(z, 'rgba(56,189,248,0.22)'));
+  if (dragStart && dragCurr) {
+    drawRect({ x1_px: dragStart.x, y1_px: dragStart.y, x2_px: dragCurr.x, y2_px: dragCurr.y }, 'rgba(56,189,248,0.12)');
   }
 }
 
-refresh();
-refreshConsumables();
-setInterval(refresh, 3000);
-setInterval(refreshConsumables, 30000);
+function eventToMapPx(ev) {
+  const rect = $('mapCanvas').getBoundingClientRect();
+  const cx = ev.clientX - rect.left;
+  const cy = ev.clientY - rect.top;
+  return {
+    x: mapData.left + (cx - viewTransform.ox) / viewTransform.scale,
+    y: mapData.top + (cy - viewTransform.oy) / viewTransform.scale
+  };
+}
+
+const canvasEl = $('mapCanvas');
+canvasEl.addEventListener('pointerdown', ev => {
+  if (!mapData) return;
+  const pt = eventToMapPx(ev);
+  if (mapMode === 'goto') {
+    postCmd('/api/goto', { x_px: pt.x, y_px: pt.y }).then(loadMap);
+  } else if (mapMode === 'zone') {
+    dragStart = pt;
+    dragCurr = pt;
+  }
+});
+canvasEl.addEventListener('pointermove', ev => {
+  if (mapMode === 'zone' && dragStart && mapData) {
+    dragCurr = eventToMapPx(ev);
+    drawMap();
+  }
+});
+canvasEl.addEventListener('pointerup', () => {
+  if (mapMode === 'zone' && dragStart && dragCurr) {
+    if (Math.abs(dragCurr.x - dragStart.x) > 2 && Math.abs(dragCurr.y - dragStart.y) > 2) {
+      if (zones.length < 5) {
+        zones.push({ x1_px: dragStart.x, y1_px: dragStart.y, x2_px: dragCurr.x, y2_px: dragCurr.y });
+        $('zone-info').textContent = zones.length + ' zone(s) selected';
+      }
+    }
+    dragStart = null; dragCurr = null;
+    drawMap();
+  }
+});
+
+function clearZones() {
+  zones = [];
+  $('zone-info').textContent = 'Drag on map to select a zone';
+  drawMap();
+}
+
+async function startZoneClean() {
+  if (!zones.length) { toast('Draw a zone first'); return; }
+  const iters = parseInt($('zone-iters').value, 10) || 1;
+  await postCmd('/api/zones', { zones: zones.map(z => ({ ...z, iterations: iters })) });
+}
+
+// Manual control
+function rcMove(velocity, angle_deg) {
+  postCmd('/api/manual/move', { velocity, angle_deg }).then(loadMap);
+}
+
+// Schedules
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+async function loadTimers() {
+  const list = await apiJson('/api/timers');
+  const el = $('timer-list');
+  if (list.error) { el.innerHTML = '<div class="stat-lbl">' + list.error + '</div>'; return; }
+  if (!list.length) { el.innerHTML = '<div class="stat-lbl">No scheduled runs configured.</div>'; return; }
+  el.innerHTML = list.map(t => {
+    const hh = String(t.hour).padStart(2, '0');
+    const mm = String(t.minute).padStart(2, '0');
+    const days = t.days.length ? t.days.map(d => DAY_NAMES[d] || d).join(', ') : 'Every day';
+    return `<div class="timer-item">
+      <div><strong>${hh}:${mm}</strong> <span class="stat-lbl">(${days})</span></div>
+      <div class="row">
+        <button class="btn ${t.enabled ? 'primary' : ''}" onclick="toggleTimer('${t.id}', ${!t.enabled})">${t.enabled ? 'On' : 'Off'}</button>
+        <button class="btn danger" onclick="deleteTimer('${t.id}')">Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function addTimer() {
+  const [h, m] = $('t-time').value.split(':').map(n => parseInt(n, 10));
+  const days = Array.from(document.querySelectorAll('#t-days input:checked')).map(i => parseInt(i.value, 10));
+  await postCmd('/api/timers', { hour: h, minute: m, days });
+  await loadTimers();
+}
+async function toggleTimer(id, enabled) {
+  await postCmd('/api/timers/toggle', { id, enabled });
+  await loadTimers();
+}
+async function deleteTimer(id) {
+  await postCmd('/api/timers/delete', { id });
+  await loadTimers();
+}
+
+// Consumables
+async function loadConsumables() {
+  const c = await apiJson('/api/consumables');
+  if (c.error) return;
+  const items = [
+    ['main_brush', 'Main Brush', c.main_brush_remaining_min, 300 * 60],
+    ['side_brush', 'Side Brush', c.side_brush_remaining_min, 200 * 60],
+    ['filter', 'Filter', c.filter_remaining_min, 150 * 60],
+    ['sensor', 'Sensors', c.sensor_remaining_min, 30 * 60],
+  ];
+  $('cons-list').innerHTML = items.map(([key, name, rem, max]) => {
+    const pct = Math.max(0, Math.min(100, Math.round(rem * 100 / max)));
+    return `<div style="margin-bottom:0.85rem;">
+      <div class="row" style="justify-content:space-between;">
+        <div><strong>${name}</strong> <span class="stat-lbl">${Math.round(rem / 60)} h left (${pct}%)</span></div>
+        <button class="btn" onclick="resetConsumable('${key}')">Reset</button>
+      </div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+    </div>`;
+  }).join('');
+}
+async function resetConsumable(kind) {
+  await postCmd('/api/consumables/reset/' + kind);
+  await loadConsumables();
+}
+
+// Settings, stats, sysinfo
+async function loadSettings() {
+  const s = await apiJson('/api/settings');
+  if (s.carpet) $('set-carpet').checked = s.carpet.enabled;
+  if (s.dnd) {
+    $('set-dnd-en').checked = s.dnd.enabled;
+    $('set-dnd-start').value = String(s.dnd.start_hour).padStart(2, '0') + ':' + String(s.dnd.start_minute).padStart(2, '0');
+    $('set-dnd-end').value = String(s.dnd.end_hour).padStart(2, '0') + ':' + String(s.dnd.end_minute).padStart(2, '0');
+  }
+  if (s.volume !== null && s.volume !== undefined) {
+    $('set-vol').value = s.volume;
+    $('set-vol-val').textContent = s.volume;
+  }
+}
+function saveCarpet() { postCmd('/api/settings/carpet', { enabled: $('set-carpet').checked }); }
+function saveDnd() {
+  const [sh, sm] = $('set-dnd-start').value.split(':').map(n => parseInt(n, 10));
+  const [eh, em] = $('set-dnd-end').value.split(':').map(n => parseInt(n, 10));
+  postCmd('/api/settings/dnd', { enabled: $('set-dnd-en').checked, start_hour: sh, start_minute: sm, end_hour: eh, end_minute: em });
+}
+function saveVolume() { postCmd('/api/settings/volume', { volume: parseInt($('set-vol').value, 10) }); }
+
+async function loadStats() {
+  const s = await apiJson('/api/stats');
+  if (s.error) return;
+  $('st-area').textContent = Math.round(s.total_area_cm2 / 10000) + ' m²';
+  $('st-time').textContent = Math.round(s.total_time_sec / 3600) + ' h';
+  $('st-count').textContent = s.total_count;
+}
+async function loadSysinfo() {
+  const s = await apiJson('/api/sysinfo');
+  $('sys-ram').textContent = s.mem_free_mb + ' / ' + s.mem_total_mb + ' MB';
+  const hrs = Math.floor(s.uptime_sec / 3600);
+  const mins = Math.floor((s.uptime_sec % 3600) / 60);
+  $('sys-up').textContent = hrs + 'h ' + mins + 'm';
+}
+
+window.addEventListener('resize', drawMap);
+loadStatus();
+loadMap();
+setInterval(loadStatus, 3000);
+setInterval(loadMap, 5000);
 </script>
 </body>
 </html>
