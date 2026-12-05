@@ -203,6 +203,16 @@ fn main() -> Result<(), Error> {
             Async(rvc_op_state_adapt(&op_state)),
         );
 
+    let mdns_beacon = pin!(async {
+        loop {
+            let secs = if stack.matter().has_fabrics() { 30 } else { 3 };
+            embassy_time::Timer::after(embassy_time::Duration::from_secs(secs)).await;
+            stack.matter().transport().notify_mdns_changed();
+        }
+        #[allow(unreachable_code)]
+        Ok::<(), Error>(())
+    });
+
     let matter = pin!(stack.run_eth(
         PreexistingEthernet::new(StdNetStack::new(), SysNetifs, &(), BuiltinMdns::new()),
         &crypto,
@@ -211,7 +221,7 @@ fn main() -> Result<(), Error> {
         (),
     ));
 
-    futures_lite::future::block_on(matter)
+    futures_lite::future::block_on(futures_lite::future::or(matter, mdns_beacon))
 }
 
 fn is_valid_matter_passcode(code: u32) -> bool {
