@@ -1,7 +1,7 @@
 mod http;
 mod mock;
 
-use http::{serve_http, spawn_fds_receiver, HttpContext};
+use http::{maybe_autostart_matter, serve_http, spawn_fds_receiver, HttpContext};
 use miio_v1::{
     load_device_conf, load_device_token, spawn_dummycloud, DummycloudConfig, MapData,
     MiioLocalClient, RobotController, DEFAULT_DEVICE_CONF_PATH, DEFAULT_DEVICE_TOKEN_PATH,
@@ -95,6 +95,7 @@ fn main() {
             matter_bin,
             matter_store,
         };
+        maybe_autostart_matter(&ctx);
         if let Err(e) = serve_http(&listen, ctx) {
             eprintln!("HTTP server error: {}", e);
             std::process::exit(1);
@@ -166,6 +167,7 @@ fn main() {
         eprintln!("Warning: failed to bind FDS receiver: {}", e);
     }
 
+    maybe_autostart_matter(&ctx);
     let listen = listen_addr.unwrap_or_else(|| "0.0.0.0:80".to_string());
     if let Err(e) = serve_http(&listen, ctx) {
         eprintln!("HTTP server error: {}", e);

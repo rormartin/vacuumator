@@ -291,6 +291,10 @@
           <button class="btn danger" onclick="matterAction('/api/matter/reset')">Reset Pairing</button>
         </div>
       </div>
+      <div class="row" style="justify-content:space-between;margin-bottom:0.65rem;">
+        <div><strong>Start automatically on boot</strong><div class="stat-lbl">Launch Matter service when Vacuumator starts</div></div>
+        <input type="checkbox" id="m-autostart" onchange="saveMatterAutostart()">
+      </div>
       <div id="m-qr-box" style="display:none;align-items:center;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:0.75rem;">
         <div id="m-qr-svg" style="width:168px;height:168px;background:#fff;padding:6px;border-radius:8px;flex-shrink:0;"></div>
         <div style="min-width:180px;flex:1;">
@@ -741,6 +745,7 @@ async function loadMatter() {
     const m = await apiJson('/api/matter');
     $('m-state').textContent = m.running ? 'Running' : (m.binary_found ? 'Stopped' : 'Not Installed');
     $('m-ipv6').textContent = m.ipv6_enabled ? 'IPv6 OK' : 'IPv6 Off';
+    $('m-autostart').checked = !!m.autostart;
     if (m.qr_svg && m.pairing_code) {
       $('m-qr-box').style.display = 'flex';
       $('m-qr-svg').innerHTML = m.qr_svg;
@@ -753,6 +758,9 @@ async function loadMatter() {
 async function matterAction(url) {
   await postCmd(url);
   setTimeout(loadMatter, 400);
+}
+function saveMatterAutostart() {
+  postCmd('/api/matter/autostart', { enabled: $('m-autostart').checked });
 }
 function copyMatterCode() {
   const code = $('m-code').textContent.replace(/-/g, '');

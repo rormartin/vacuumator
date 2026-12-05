@@ -319,6 +319,10 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
         ("POST", "/api/matter/start") => write_cmd(&mut stream, start_matter(ctx)),
         ("POST", "/api/matter/stop") => write_cmd(&mut stream, stop_matter(ctx)),
         ("POST", "/api/matter/reset") => write_cmd(&mut stream, reset_matter(ctx)),
+        ("POST", "/api/matter/autostart") => match serde_json::from_slice::<CarpetReq>(&body) {
+            Ok(req) => write_cmd(&mut stream, set_matter_autostart(ctx, req.enabled)),
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
         ("GET", "/gslb") => {
             if query.contains("dm=ott.io.mi.com") {
                 write_response(&mut stream, "501 Not Implemented", "text/plain", b"not implemented")
@@ -386,10 +390,12 @@ fn read_matter_status(ctx: &HttpContext) -> serde_json::Value {
         .map(|s| s.trim() == "1")
         .unwrap_or(false);
     let binary_found = ctx.matter_bin.exists();
+    let autostart = ctx.matter_store.join("autostart").exists();
 
     json!({
         "running": running,
         "binary_found": binary_found,
+        "autostart": autostart,
         "ipv6_enabled": !ipv6_disabled,
         "pid": pid,
         "pairing_code": parsed.as_ref().and_then(|v| v.get("pairing_code")).cloned(),
@@ -448,9 +454,33 @@ fn start_matter(ctx: &HttpContext) -> Result<(), String> {
     Ok(())
 }
 
+pub fn maybe_autostart_matter(ctx: &HttpContext) {
+    if ctx.matter_store.join("autostart").exists() && ctx.matter_bin.exists() {
+        eprintln!("[matter] autostart enabled; launching {}", ctx.matter_bin.display());
+        if let Err(e) = start_matter(ctx) {
+            eprintln!("[matter] autostart failed: {}", e);
+        }
+    }
+}
+
+fn set_matter_autostart(ctx: &HttpContext, enabled: bool) -> Result<(), String> {
+    let _ = fs::create_dir_all(&ctx.matter_store);
+    let flag = ctx.matter_store.join("autostart");
+    if enabled {
+        fs::write(&flag, b"1\n").map_err(|e| e.to_string())?;
+    } else if flag.exists() {
+        fs::remove_file(&flag).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn reset_matter(ctx: &HttpContext) -> Result<(), String> {
+    let keep_autostart = ctx.matter_store.join("autostart").exists();
     let _ = stop_matter(ctx);
     let _ = fs::remove_dir_all(&ctx.matter_store);
+    if keep_autostart {
+        let _ = set_matter_autostart(ctx, true);
+    }
     start_matter(ctx)
 }
 
