@@ -376,4 +376,18 @@ impl RobotController for MockRobot {
             total_count: 142,
         })
     }
+
+    fn set_wifi(&self, ssid: &str, password: &str) -> Result<(), String> {
+        const FORBIDDEN: &[char] = &[';', '\\', '/', '#', '\'', '"'];
+        if ssid.is_empty() {
+            return Err("SSID cannot be empty".to_string());
+        }
+        if ssid.chars().any(|c| FORBIDDEN.contains(&c))
+            || password.chars().any(|c| FORBIDDEN.contains(&c))
+        {
+            return Err("SSID and password must not contain ; \\ / # ' or \"".to_string());
+        }
+        eprintln!("[mock] miIO.config_router ssid={}", ssid);
+        Ok(())
+    }
 }

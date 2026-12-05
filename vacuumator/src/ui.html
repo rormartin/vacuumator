@@ -119,7 +119,7 @@
                 border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; cursor: pointer; }
   input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
   input[type="range"] { height: 36px; accent-color: var(--accent); }
-  input[type="time"], select { min-height: 44px; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px solid var(--border);
+  input[type="time"], input[type="text"], input[type="password"], select { min-height: 44px; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px solid var(--border);
                                background: var(--bg); color: var(--text); font-size: 0.95rem; }
 
   #toast {
@@ -305,6 +305,27 @@
           <input type="range" id="set-vol" min="0" max="100" value="75" style="flex:1" oninput="$('set-vol-val').textContent=this.value">
           <button class="btn" onclick="saveVolume()">Save</button>
         </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Wi-Fi Network (2.4 GHz Only)</h2>
+      <div class="grid2" style="margin-bottom:0.6rem;">
+        <input type="text" id="wifi-ssid" placeholder="Wi-Fi SSID" autocomplete="off">
+        <input type="password" id="wifi-pass" placeholder="WPA2 Password" autocomplete="off">
+      </div>
+      <div class="row" style="margin-bottom:0.75rem;">
+        <button class="btn primary" onclick="saveWifi()">Connect to Wi-Fi</button>
+        <span class="stat-lbl">Avoid characters: <code>; \ / # ' "</code></span>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:0.65rem;font-size:0.86rem;color:var(--muted);">
+        <strong style="color:var(--text);">How to switch Wi-Fi if the robot is offline:</strong>
+        <ol style="margin:0.4rem 0 0 1.2rem;padding:0;line-height:1.55;">
+          <li>Press and hold <strong>Home</strong> and <strong>Power</strong> together until the robot announces a Wi-Fi reset.</li>
+          <li>Connect your phone or laptop to the robot's Wi-Fi access point (disable mobile data on Android).</li>
+          <li>Open <code>http://192.168.8.1</code> in your browser (use <code>http://</code>, not <code>https://</code>).</li>
+          <li>Open <strong>Settings &amp; Info</strong> and enter your 2.4 GHz Wi-Fi SSID and password above.</li>
+        </ol>
       </div>
     </div>
 
@@ -684,6 +705,12 @@ function saveDnd() {
   postCmd('/api/settings/dnd', { enabled: $('set-dnd-en').checked, start_hour: sh, start_minute: sm, end_hour: eh, end_minute: em });
 }
 function saveVolume() { postCmd('/api/settings/volume', { volume: parseInt($('set-vol').value, 10) }); }
+function saveWifi() {
+  const ssid = $('wifi-ssid').value;
+  const password = $('wifi-pass').value;
+  if (!ssid) { toast('Enter a Wi-Fi SSID'); return; }
+  postCmd('/api/settings/wifi', { ssid, password });
+}
 
 async function loadStats() {
   const s = await apiJson('/api/stats');

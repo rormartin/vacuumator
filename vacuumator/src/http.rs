@@ -81,6 +81,12 @@ struct DeleteTimerReq {
     id: String,
 }
 
+#[derive(Deserialize)]
+struct WifiReq {
+    ssid: String,
+    password: String,
+}
+
 /// Start a blocking HTTP/1.1 server loop on `bind_addr`.
 pub fn serve_http(bind_addr: &str, ctx: HttpContext) -> io::Result<()> {
     let listener = TcpListener::bind(bind_addr)?;
@@ -276,6 +282,10 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
             Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
         },
         ("POST", "/api/settings/volume/test") => write_cmd(&mut stream, ctx.robot.test_volume()),
+        ("POST", "/api/settings/wifi") => match serde_json::from_slice::<WifiReq>(&body) {
+            Ok(req) => write_cmd(&mut stream, ctx.robot.set_wifi(&req.ssid, &req.password)),
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
         ("GET", "/api/timers") => match ctx.robot.timers() {
             Ok(list) => write_json(&mut stream, "200 OK", &serde_json::to_value(list).unwrap()),
             Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),

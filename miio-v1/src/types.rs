@@ -381,6 +381,7 @@ pub trait RobotController: Send + Sync {
     fn delete_timer(&self, id: &str) -> Result<(), String>;
 
     fn clean_summary(&self) -> Result<CleanSummary, String>;
+    fn set_wifi(&self, ssid: &str, password: &str) -> Result<(), String>;
 }
 
 #[cfg(test)]
