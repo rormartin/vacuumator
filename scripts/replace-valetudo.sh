@@ -11,6 +11,7 @@ SSH_KEY="${SSH_KEY:-${REPO_ROOT}/backups/ssh/robot.key}"
 BACKUP_DIR=""
 DO_BACKUP=1
 DO_BUILD=0
+RELEASE_DIR=""
 ENABLE_MATTER_AUTOSTART=0
 DRY_RUN=0
 
@@ -29,6 +30,8 @@ Options:
                               (default: backups/valetudo-backup-<YYYYMMDD-HHMMSS>)
   --no-backup                 Skip pulling Valetudo files before removal
   --build                     Build ARMv7 release binaries before deploying
+  --release-dir <dir>         Use downloaded GitHub Release binaries from <dir>
+                              (vacuumator-armv7-musl, matter-service-armv7-musl)
   --enable-matter-autostart   Enable Matter service autostart on boot
   --dry-run                   Show planned steps without modifying the robot
   -h, --help                  Show this help message
@@ -42,6 +45,7 @@ while [[ $# -gt 0 ]]; do
         --backup-dir) [[ $# -ge 2 ]] || { echo "Error: --backup-dir requires a value." >&2; exit 2; }; BACKUP_DIR="$2"; shift 2 ;;
         --no-backup) DO_BACKUP=0; shift ;;
         --build) DO_BUILD=1; shift ;;
+        --release-dir) [[ $# -ge 2 ]] || { echo "Error: --release-dir requires a value." >&2; exit 2; }; RELEASE_DIR="$2"; shift 2 ;;
         --enable-matter-autostart) ENABLE_MATTER_AUTOSTART=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help) usage; exit 0 ;;
@@ -74,6 +78,14 @@ SSH_OPTS=(
 run_ssh() {
     ssh "${SSH_OPTS[@]}" "root@${ROBOT_HOST}" "$@"
 }
+
+if [[ -n "$RELEASE_DIR" ]]; then
+    VACUUMATOR_BIN="${RELEASE_DIR}/vacuumator-armv7-musl"
+    MATTER_BIN="${RELEASE_DIR}/matter-service-armv7-musl"
+    if [[ -f "${RELEASE_DIR}/vacuumator.conf" ]]; then
+        UPSTART_CONF="${RELEASE_DIR}/vacuumator.conf"
+    fi
+fi
 
 if [[ "$DO_BUILD" -eq 1 ]]; then
     echo "==> Building ARMv7 musl release binaries..."

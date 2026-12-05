@@ -16,7 +16,7 @@ Follow the complete end-to-end guide in [From Stock Robot to Vacuumator](docs/ST
 1. **Reset (if needed)**: Perform a hardware factory reset if stock firmware blocks local OTA ([Recovery Plan](docs/RECOVERY.md)).
 2. **Build rooted image**: Generate a rooted Gen1 `.pkg` with your SSH key via [Dustfab](https://fab.valetudo.cloud/) ([Valetudo Roborock Guide](https://valetudo.cloud/pages/installation/roborock/)).
 3. **Flash locally**: Flash the `.pkg` over the robot's AP Wi-Fi using [valetudo-helper-miioota](https://github.com/Hypfer/valetudo-helper-miioota).
-4. **Replace Valetudo**: Run [replace-valetudo.sh](scripts/replace-valetudo.sh) to install `vacuumator` + `matter-service`, remove all Valetudo files, and audit the robot ([Migration Guide](docs/MIGRATION.md)).
+4. **Replace Valetudo**: Download the prebuilt ARMv7 binaries from [GitHub Releases](https://github.com/rormartin/vacuumator/releases/latest) (or build from source) and run [replace-valetudo.sh](scripts/replace-valetudo.sh) to install `vacuumator` + `matter-service`, remove all Valetudo files, and audit the robot ([Migration Guide](docs/MIGRATION.md)).
 5. **Pair Google Home**: Open `http://<ROBOT_IP>` -> **Settings & Info** -> **Matter (Google Home)** and scan the QR code ([Matter Guide](docs/MATTER.md)).
 
 ## Repository Layout
@@ -33,6 +33,7 @@ Follow the complete end-to-end guide in [From Stock Robot to Vacuumator](docs/ST
 | Document | Purpose |
 | :--- | :--- |
 | [docs/STOCK_TO_VACUUMATOR.md](docs/STOCK_TO_VACUUMATOR.md) | End-to-end guide from a stock Xiaomi Mi Robot Vacuum Gen1 to Vacuumator + Google Home. |
+| [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) | Mobile Web UI screenshots gallery (Map, Menu, Manual Control, Schedules, Consumables, Settings & Matter). |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Two-binary architecture, MiIO V1 protocol, Web UI, Upstart, and RAM budget. |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Automated and manual replacement of Valetudo, verification, and rollback. |
 | [docs/MATTER.md](docs/MATTER.md) | Matter 1.6 RVC (`0x0074`) setup, Google Home pairing, IPv6 firewall, and mDNS beacon. |
@@ -57,6 +58,21 @@ Vacuumator stands on the shoulders of many open-source projects and hardware res
 - **[RobotInfo](https://robotinfo.dev/detail_rockrobo.vacuum.v1_0.html)**: Detailed hardware and software documentation for `rockrobo.vacuum.v1`.
 
 See [docs/RESOURCES.md](docs/RESOURCES.md) for pinned commit hashes and verified documentation links.
+
+## Contributing & Releases
+
+Direct pushes to `master` are blocked by branch protection. Submit all changes through Pull Requests:
+
+1. **Create a branch** from `master` (for example, `feat/<name>`, `fix/<name>`, or `docs/<name>`).
+2. **Test locally** before opening a PR (see [Development Guide](docs/DEVELOPMENT.md)):
+   ```bash
+   cargo test
+   (cd matter-service && cargo check)
+   ```
+3. **Open a Pull Request** targeting `master`. The [CI workflow](.github/workflows/ci.yml) runs `test-and-lint` (unit tests, `matter-service` check, script syntax, and Markdown links) and `build-armv7` (static ARMv7 musl builds). Both checks must pass and your branch must be up to date with `master` before merging.
+4. **Automated Releases**: Every merge into `master` triggers the [Release workflow](.github/workflows/release.yml). It runs tests, cross-compiles `vacuumator-armv7-musl` and `matter-service-armv7-musl`, generates `SHA256SUMS.txt`, and publishes a GitHub Release:
+   - Bump `version` in [vacuumator/Cargo.toml](vacuumator/Cargo.toml) before merging to publish a specific minor or major version (for example, `v0.2.0`).
+   - Otherwise, the workflow auto-increments the patch version from the latest `vX.Y.Z` tag (for example, `v0.1.0` -> `v0.1.1`).
 
 ## License
 

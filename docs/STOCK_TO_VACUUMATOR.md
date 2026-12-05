@@ -41,16 +41,29 @@ This guide walks through the full path from a stock Xiaomi Mi Robot Vacuum Gen1 
 
 ## Stage 4: Replace Valetudo with Vacuumator
 
-1. Install Rust with the `armv7-unknown-linux-musleabihf` target on your workstation (see [Development Guide](DEVELOPMENT.md)).
-2. Run [replace-valetudo.sh](../scripts/replace-valetudo.sh) to build both static ARMv7 binaries, back up Valetudo locally, install `vacuumator` and `matter-service`, remove all Valetudo leftovers, and verify the clean state:
-   ```bash
-   scripts/replace-valetudo.sh \
-     --host <ROBOT_IP> \
-     --key backups/ssh/robot.key \
-     --build \
-     --enable-matter-autostart
-   ```
-3. See [Replacing Valetudo with Vacuumator](MIGRATION.md) for manual steps, audit details, and rollback commands.
+You can deploy prebuilt binaries from [GitHub Releases](https://github.com/rormartin/vacuumator/releases/latest) (no Rust needed) or build from source:
+
+- **Option A — Prebuilt GitHub Release (fastest)**:
+  ```bash
+  mkdir -p release-dist
+  gh release download --repo rormartin/vacuumator --dir release-dist
+  (cd release-dist && sha256sum -c SHA256SUMS.txt)
+  scripts/replace-valetudo.sh \
+    --host <ROBOT_IP> \
+    --key backups/ssh/robot.key \
+    --release-dir ./release-dist \
+    --enable-matter-autostart
+  ```
+- **Option B — Build from source**: Install Rust with `armv7-unknown-linux-musleabihf` (see [Development Guide](DEVELOPMENT.md)) and run:
+  ```bash
+  scripts/replace-valetudo.sh \
+    --host <ROBOT_IP> \
+    --key backups/ssh/robot.key \
+    --build \
+    --enable-matter-autostart
+  ```
+
+See [Replacing Valetudo with Vacuumator](MIGRATION.md) for manual steps, audit details, and rollback commands.
 
 ## Stage 5: Open the Web UI and Pair with Google Home
 

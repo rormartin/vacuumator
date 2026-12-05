@@ -904,6 +904,12 @@ async function loadSysinfo() {
 }
 
 window.addEventListener('resize', drawMap);
+(function applyInitialHash() {
+  const h = (window.location.hash || '').replace(/^#/, '');
+  if (h === 'menu') { openDrawer(); return; }
+  const btn = h && document.querySelector(`[data-tab="${h}"]`);
+  if (btn) selectSection(btn.dataset.tab, btn.dataset.title || btn.textContent);
+})();
 loadStatus();
 (async () => {
   if (!(await loadMap())) {
