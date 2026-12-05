@@ -47,13 +47,25 @@ use static_cell::StaticCell;
 const BUMP_SIZE: usize = 32 * 1024;
 static MATTER_STACK: StaticCell<MatterStack<BUMP_SIZE, EthNetwork>> = StaticCell::new();
 
-const VACUUMATOR_DEV_DET: BasicInfoConfig<'static> = BasicInfoConfig {
+const VACUUMATOR_DEV_DET_BASE: BasicInfoConfig<'static> = BasicInfoConfig {
+    hw_ver: 1,
+    hw_ver_str: "rockrobo.vacuum.v1 (R16)",
+    sw_ver: 100,
+    sw_ver_str: "0.1.0",
     serial_no: "VACUUMATOR-V1",
     product_name: "Xiaomi Vacuum V1",
     vendor_name: "Vacuumator",
     device_name: "Xiaomi Vacuum V1",
     ..TEST_DEV_DET
 };
+
+fn detect_local_ipv4() -> Option<String> {
+    let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("192.168.2.1:80")
+        .or_else(|_| sock.connect("8.8.8.8:80"))
+        .ok()?;
+    Some(sock.local_addr().ok()?.ip().to_string())
+}
 
 const NODE: Node<'static> = Node {
     endpoints: &[
@@ -148,8 +160,17 @@ fn main() -> Result<(), Error> {
         discriminator,
     };
 
+    let sw_ver_str: &'static str = match detect_local_ipv4() {
+        Some(ip) => Box::leak(format!("{} (http://{})", env!("CARGO_PKG_VERSION"), ip).into_boxed_str()),
+        None => env!("CARGO_PKG_VERSION"),
+    };
+    let dev_det: &'static BasicInfoConfig<'static> = Box::leak(Box::new(BasicInfoConfig {
+        sw_ver_str,
+        ..VACUUMATOR_DEV_DET_BASE
+    }));
+
     let stack = MATTER_STACK.uninit().init_with(MatterStack::init(
-        &VACUUMATOR_DEV_DET,
+        dev_det,
         DevCommData::Passcode(comm_data.clone()),
         &TEST_DEV_ATT,
     ));
@@ -159,7 +180,7 @@ fn main() -> Result<(), Error> {
     let mut rand = crypto.rand()?;
 
     futures_lite::future::block_on(stack.startup(&crypto, &mut store))?;
-    write_matter_status(&store_dir, &comm_data);
+    write_matter_status(&store_dir, &comm_data, dev_det);
     let kv = stack.kv(store);
 
     let syncing = Arc::new(AtomicBool::new(false));
@@ -289,16 +310,16 @@ fn load_or_generate_comm_params(store_dir: &Path) -> (u32, u16) {
     (passcode, discriminator)
 }
 
-fn write_matter_status(store_dir: &Path, comm_data: &BasicCommData) {
+fn write_matter_status(store_dir: &Path, comm_data: &BasicCommData, dev_det: &BasicInfoConfig<'_>) {
     let _ = fs::create_dir_all(store_dir);
     let pairing_code = comm_data.compute_pretty_pairing_code();
     let payload = QrPayload::new(
         DiscoveryCapabilities::IP,
         CommFlowType::Standard,
         comm_data.clone(),
-        VACUUMATOR_DEV_DET.vid,
-        VACUUMATOR_DEV_DET.pid,
-        VACUUMATOR_DEV_DET.serial_no,
+        dev_det.vid,
+        dev_det.pid,
+        dev_det.serial_no,
         no_optional_data,
     );
     let mut qr_str_buf = [0u8; 128];
@@ -319,8 +340,10 @@ fn write_matter_status(store_dir: &Path, comm_data: &BasicCommData) {
         "qr_text": qr_text,
         "qr_svg": qr_svg,
         "discriminator": comm_data.discriminator,
-        "vendor_id": format!("0x{:04X}", VACUUMATOR_DEV_DET.vid),
-        "product_id": format!("0x{:04X}", VACUUMATOR_DEV_DET.pid),
+        "vendor_id": format!("0x{:04X}", dev_det.vid),
+        "product_id": format!("0x{:04X}", dev_det.pid),
+        "hw_ver": dev_det.hw_ver_str,
+        "sw_ver": dev_det.sw_ver_str,
         "store_dir": store_dir.display().to_string(),
     });
     let _ = fs::write(
