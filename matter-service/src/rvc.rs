@@ -46,27 +46,42 @@ const CLEAN_MODES: &[Mode<CleanTag>] = &[
     Mode::new(
         CLEAN_MODE_MIN,
         "Whisper",
-        &[ModeTag::Standard(CleanTag::Vacuum)],
+        &[
+            ModeTag::Standard(CleanTag::Vacuum),
+            ModeTag::manufacturer(0xFFF1, 0x8001),
+        ],
     ),
     Mode::new(
         CLEAN_MODE_LOW,
         "Quiet",
-        &[ModeTag::Standard(CleanTag::Vacuum)],
+        &[
+            ModeTag::Standard(CleanTag::Vacuum),
+            ModeTag::Standard(CleanTag::Quiet),
+        ],
     ),
     Mode::new(
         CLEAN_MODE_MEDIUM,
         "Balanced",
-        &[ModeTag::Standard(CleanTag::Vacuum)],
+        &[
+            ModeTag::Standard(CleanTag::Vacuum),
+            ModeTag::manufacturer(0xFFF1, 0x8002),
+        ],
     ),
     Mode::new(
         CLEAN_MODE_HIGH,
         "Turbo",
-        &[ModeTag::Standard(CleanTag::Vacuum)],
+        &[
+            ModeTag::Standard(CleanTag::Vacuum),
+            ModeTag::manufacturer(0xFFF1, 0x8003),
+        ],
     ),
     Mode::new(
         CLEAN_MODE_MAX,
         "Max",
-        &[ModeTag::Standard(CleanTag::Vacuum)],
+        &[
+            ModeTag::Standard(CleanTag::Vacuum),
+            ModeTag::Standard(CleanTag::Max),
+        ],
     ),
 ];
 

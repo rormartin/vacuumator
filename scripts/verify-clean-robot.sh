@@ -107,6 +107,17 @@ else
     FAIL=1
 fi
 
+if [ -f /mnt/data/vacuumator-matter/autostart ]; then
+    echo "[Matter] Checking matter-service process (autostart enabled)..."
+    MATTER_LINE="$(ps -o pid,rss,comm | grep '[m]atter-service' || true)"
+    if [ -n "$MATTER_LINE" ] && ! printf '%s\n' "$MATTER_LINE" | grep -q 'defunct'; then
+        echo "  OK: $MATTER_LINE"
+    else
+        echo "  FAIL: matter-service is not running cleanly (${MATTER_LINE:-missing})."
+        FAIL=1
+    fi
+fi
+
 echo ""
 echo "--- Memory summary ---"
 ps -o pid,rss,comm | grep -E 'PID|vacuumator|matter-service' || true
