@@ -14,7 +14,7 @@ This guide explains how to build, test, and run Vacuumator and `matter-service` 
 ## Workspace Layout
 
 - Root workspace ([Cargo.toml](../Cargo.toml)): Contains `miio-v1` and `vacuumator`.
-- Standalone crate ([matter-service/Cargo.toml](../matter-service/Cargo.toml)): Excluded from the root workspace because it depends on `vendor/rs-matter` as a separate workspace.
+- Standalone crate ([matter-service/Cargo.toml](../matter-service/Cargo.toml)): Excluded from the root workspace so it maintains its own release profile and pinned `rs-matter` Git dependency.
 
 ## Running Unit Tests
 

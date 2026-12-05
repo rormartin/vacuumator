@@ -26,7 +26,7 @@ Follow the complete end-to-end guide in [From Stock Robot to Vacuumator](docs/ST
 - [matter-service/](matter-service/): Standalone Matter 1.6 Robot Vacuum Cleaner (`0x0074`) daemon using `rs-matter`.
 - [scripts/](scripts/): Automated Valetudo replacement ([replace-valetudo.sh](scripts/replace-valetudo.sh)), audit ([verify-clean-robot.sh](scripts/verify-clean-robot.sh)), and Upstart unit ([vacuumator.conf](scripts/vacuumator.conf)).
 - [docs/](docs/): Full project documentation.
-- `vendor/`, `backups/`: Local-only upstream reference repos and robot backups (ignored by Git).
+- `backups/`: Local-only robot backups and SSH keys (ignored by Git).
 
 ## Documentation Index
 

@@ -58,5 +58,5 @@ Combined memory use is **~1.8 MB RSS** (~256 MB RAM free on the robot), compared
 - [Matter 1.6 & Google Home Guide](MATTER.md) — Matter clusters, IPv6 firewall rules, mDNS beacon, and pairing.
 - [Replacing Valetudo with Vacuumator](MIGRATION.md) — Full deployment, cleanup, and rollback steps.
 - [Development Guide](DEVELOPMENT.md) — Building, `--mock` mode, CLI flags, and tests.
-- [Upstream Resources](RESOURCES.md) — Pinned `vendor/` repositories and upstream references.
+- [Upstream Resources](RESOURCES.md) — Upstream reference repositories and documentation links.
 - [Open Questions](OPEN_QUESTIONS.md) — Remaining future enhancements.

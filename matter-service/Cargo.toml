@@ -7,9 +7,8 @@ publish = false
 
 [dependencies]
 miio-v1 = { path = "../miio-v1" }
-# Local path dependency pointing to the pinned vendor/rs-matter checkout
-# (commit 90e078a2bd1c4c9293e95248ae1bd6ad0afd3985).
-rs-matter = { path = "../vendor/rs-matter/rs-matter", features = [
+# Pinned Git dependency on project-chip/rs-matter (Matter 1.6 RVC support).
+rs-matter = { git = "https://github.com/project-chip/rs-matter", rev = "90e078a2bd1c4c9293e95248ae1bd6ad0afd3985", features = [
     "async-io",
     "groups",
     "persistent-subscriptions",
