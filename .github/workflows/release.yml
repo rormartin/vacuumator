@@ -35,16 +35,6 @@ jobs:
             . -> target
             matter-service -> matter-service/target
 
-      - name: Run workspace unit tests
-        run: cargo test
-
-      - name: Build vacuumator (ARMv7 static musl)
-        run: cargo build --release --target armv7-unknown-linux-musleabihf -p vacuumator
-
-      - name: Build matter-service (ARMv7 static musl)
-        working-directory: matter-service
-        run: cargo build --release --target armv7-unknown-linux-musleabihf
-
       - name: Determine release version tag
         id: version
         run: |
@@ -60,6 +50,20 @@ jobs:
           fi
           echo "tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
           echo "Next release tag: ${NEXT_TAG}"
+
+      - name: Run workspace unit tests
+        run: cargo test
+
+      - name: Build vacuumator (ARMv7 static musl)
+        env:
+          VACUUMATOR_VERSION: ${{ steps.version.outputs.tag }}
+        run: cargo build --release --target armv7-unknown-linux-musleabihf -p vacuumator
+
+      - name: Build matter-service (ARMv7 static musl)
+        working-directory: matter-service
+        env:
+          VACUUMATOR_VERSION: ${{ steps.version.outputs.tag }}
+        run: cargo build --release --target armv7-unknown-linux-musleabihf
 
       - name: Package release artifacts
         run: |

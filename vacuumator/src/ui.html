@@ -1284,7 +1284,7 @@ async function loadSysinfo() {
   $('sys-up').textContent = hrs + 'h ' + mins + 'm';
   if ($('sys-clock')) $('sys-clock').textContent = s.clock || '—';
   if ($('sched-clock')) $('sched-clock').textContent = s.clock || '—';
-  if ($('sys-ver')) $('sys-ver').textContent = 'v' + (s.version || '0.1.0');
+  if ($('sys-ver')) $('sys-ver').textContent = s.version || '—';
 }
 async function rebootRobot() {
   if (!confirm('Reboot the robot now?')) return;

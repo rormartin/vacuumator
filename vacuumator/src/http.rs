@@ -465,7 +465,7 @@ fn read_sysinfo() -> serde_json::Value {
         .unwrap_or_default();
 
     json!({
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": env!("VACUUMATOR_BUILD_VERSION"),
         "mem_total_mb": mem_total_kb / 1024,
         "mem_free_mb": if mem_avail_kb > 0 { mem_avail_kb / 1024 } else { mem_free_kb / 1024 },
         "uptime_sec": uptime_sec,
