@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = [
+    "miio-v1",
+    "vacuumator",
+]
+exclude = [
+    "matter-service",
+    "vendor",
+]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

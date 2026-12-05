@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vacuumator — Xiaomi V1</title>
+<style>
+  :root { color-scheme: dark light; font-family: system-ui, sans-serif; }
+  body { max-width: 520px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.45; }
+  h1 { font-size: 1.35rem; margin-bottom: 0.25rem; }
+  .sub { opacity: 0.7; font-size: 0.9rem; margin-bottom: 1rem; }
+  .card { border: 1px solid #8884; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem 1rem; }
+  .label { font-size: 0.8rem; opacity: 0.7; }
+  .val { font-size: 1.15rem; font-weight: 600; }
+  .btns { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+  button { flex: 1 1 90px; padding: 0.65rem 0.8rem; border-radius: 8px; border: 1px solid #8886;
+           cursor: pointer; font-size: 0.95rem; font-weight: 600; background: transparent; color: inherit; }
+  button:hover { background: #8882; }
+  button.active { border-color: #2b8a3e; background: #2b8a3e33; }
+  #msg { min-height: 1.2rem; font-size: 0.85rem; opacity: 0.85; margin-top: 0.5rem; }
+</style>
+</head>
+<body>
+  <h1>Vacuumator</h1>
+  <div class="sub">Xiaomi Mi Robot Vacuum Gen1 — Local Control</div>
+
+  <div class="card">
+    <div class="grid">
+      <div><div class="label">State</div><div class="val" id="state">—</div></div>
+      <div><div class="label">Battery</div><div class="val" id="battery">—</div></div>
+      <div><div class="label">Fan Preset</div><div class="val" id="fan">—</div></div>
+      <div><div class="label">Error Code</div><div class="val" id="err">—</div></div>
+      <div><div class="label">Area</div><div class="val" id="area">—</div></div>
+      <div><div class="label">Time</div><div class="val" id="time">—</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">Controls</div>
+    <div class="btns">
+      <button onclick="cmd('/api/control/start')">Start</button>
+      <button onclick="cmd('/api/control/pause')">Pause</button>
+      <button onclick="cmd('/api/control/stop')">Stop</button>
+      <button onclick="cmd('/api/control/home')">Home</button>
+      <button onclick="cmd('/api/control/locate')">Locate</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card">
+    <div class="label">Fan Speed</div>
+    <div class="btns" id="fan-btns">
+      <button data-fan="min" onclick="cmd('/api/fan/min')">Min</button>
+      <button data-fan="low" onclick="cmd('/api/fan/low')">Low</button>
+      <button data-fan="medium" onclick="cmd('/api/fan/medium')">Medium</button>
+      <button data-fan="high" onclick="cmd('/api/fan/high')">High</button>
+      <button data-fan="max" onclick="cmd('/api/fan/max')">Max</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">Consumables (Remaining)</div>
+    <div class="grid" style="margin-top:0.5rem;">
+      <div><div class="label">Main Brush</div><div class="val" id="c-main">—</div></div>
+      <div><div class="label">Side Brush</div><div class="val" id="c-side">—</div></div>
+      <div><div class="label">Filter</div><div class="val" id="c-filter">—</div></div>
+      <div><div class="label">Sensors</div><div class="val" id="c-sensor">—</div></div>
+    </div>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+function fmtHrs(min) { return Math.round(min / 60) + ' h'; }
+
+async function refresh() {
+  try {
+    const r = await fetch('/api/status');
+    const s = await r.json();
+    if (s.error) { $('msg').textContent = s.error; return; }
+    $('state').textContent = s.state;
+    $('battery').textContent = s.battery + '%';
+    $('fan').textContent = s.fan_preset + ' (' + s.fan_power + ')';
+    $('err').textContent = s.error_code;
+    $('area').textContent = (s.clean_area_cm2 / 10000).toFixed(1) + ' m²';
+    $('time').textContent = Math.floor(s.clean_time_sec / 60) + ' min';
+    document.querySelectorAll('#fan-btns button').forEach(b => {
+      b.classList.toggle('active', b.dataset.fan === s.fan_preset);
+    });
+  } catch (e) {
+    $('msg').textContent = 'Offline: ' + e;
+  }
+}
+
+async function refreshConsumables() {
+  try {
+    const r = await fetch('/api/consumables');
+    const c = await r.json();
+    if (c.error) return;
+    $('c-main').textContent = fmtHrs(c.main_brush_remaining_min);
+    $('c-side').textContent = fmtHrs(c.side_brush_remaining_min);
+    $('c-filter').textContent = fmtHrs(c.filter_remaining_min);
+    $('c-sensor').textContent = fmtHrs(c.sensor_remaining_min);
+  } catch (_) {}
+}
+
+async function cmd(path) {
+  $('msg').textContent = 'Sending...';
+  try {
+    const r = await fetch(path, { method: 'POST' });
+    const d = await r.json();
+    $('msg').textContent = d.error ? ('Error: ' + d.error) : 'OK';
+    await refresh();
+  } catch (e) {
+    $('msg').textContent = 'Request failed: ' + e;
+  }
+}
+
+refresh();
+refreshConsumables();
+setInterval(refresh, 3000);
+setInterval(refreshConsumables, 30000);
+</script>
+</body>
+</html>

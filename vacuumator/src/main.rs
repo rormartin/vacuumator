@@ -1,0 +1,152 @@
+mod http;
+mod mock;
+
+use http::{serve_http, spawn_fds_receiver, HttpContext};
+use miio_v1::{
+    load_device_conf, load_device_token, spawn_dummycloud, DummycloudConfig, MiioLocalClient,
+    RobotController, DEFAULT_DEVICE_CONF_PATH, DEFAULT_DEVICE_TOKEN_PATH, DUMMYCLOUD_PORT,
+    LOCAL_MIIO_PORT,
+};
+use mock::MockRobot;
+use std::env;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+fn main() {
+    let mut mock_mode = false;
+    let mut listen_addr: Option<String> = None;
+    let mut fds_addr: Option<String> = None;
+    let mut dummycloud_addr = format!("127.0.0.1:{}", DUMMYCLOUD_PORT);
+    let mut device_conf_path = PathBuf::from(DEFAULT_DEVICE_CONF_PATH);
+    let mut device_token_path = PathBuf::from(DEFAULT_DEVICE_TOKEN_PATH);
+    let mut spoofed_ip = "203.0.113.1".to_string();
+
+    let mut args = env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--mock" => mock_mode = true,
+            "--listen" => listen_addr = args.next(),
+            "--fds-listen" => fds_addr = args.next(),
+            "--dummycloud" => {
+                if let Some(v) = args.next() {
+                    dummycloud_addr = v;
+                }
+            }
+            "--device-conf" => {
+                if let Some(v) = args.next() {
+                    device_conf_path = PathBuf::from(v);
+                }
+            }
+            "--device-token" => {
+                if let Some(v) = args.next() {
+                    device_token_path = PathBuf::from(v);
+                }
+            }
+            "--spoofed-ip" => {
+                if let Some(v) = args.next() {
+                    spoofed_ip = v;
+                }
+            }
+            "--help" | "-h" => {
+                eprintln!(
+                    "Usage: vacuumator [--mock] [--listen ADDR] [--fds-listen ADDR] \
+                     [--dummycloud ADDR] [--device-conf PATH] [--device-token PATH] [--spoofed-ip IP]"
+                );
+                return;
+            }
+            other => {
+                eprintln!("Unknown argument: {}", other);
+                std::process::exit(2);
+            }
+        }
+    }
+
+    if mock_mode {
+        let listen = listen_addr.unwrap_or_else(|| "127.0.0.1:8080".to_string());
+        eprintln!("[vacuumator] starting in MOCK mode (no robot connection)");
+        let ctx = HttpContext {
+            robot: Arc::new(MockRobot::new()),
+            cloud_secret: *b"0123456789abcdef",
+            spoofed_ip: "127.0.0.1".to_string(),
+        };
+        if let Err(e) = serve_http(&listen, ctx) {
+            eprintln!("HTTP server error: {}", e);
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    let conf = match load_device_conf(&device_conf_path) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!(
+                "Failed to read {}: {}. Use --mock for local PC testing.",
+                device_conf_path.display(),
+                e
+            );
+            std::process::exit(1);
+        }
+    };
+    let token = match load_device_token(&device_token_path) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!(
+                "Failed to read {}: {}",
+                device_token_path.display(),
+                e
+            );
+            std::process::exit(1);
+        }
+    };
+
+    eprintln!(
+        "[vacuumator] loaded model={} did={}",
+        conf.model, conf.did
+    );
+
+    let _dc = match spawn_dummycloud(DummycloudConfig {
+        bind_addr: dummycloud_addr,
+        spoofed_ip: spoofed_ip.clone(),
+        map_upload_url_prefix: "http://127.0.0.1:8079".to_string(),
+        device_id: conf.did,
+        cloud_secret: conf.cloud_secret,
+    }) {
+        Ok(h) => h,
+        Err(e) => {
+            eprintln!("Failed to bind Dummycloud: {}", e);
+            std::process::exit(1);
+        }
+    };
+
+    let target: SocketAddr = format!("127.0.0.1:{}", LOCAL_MIIO_PORT).parse().unwrap();
+    let client: Arc<dyn RobotController> = match MiioLocalClient::new(
+        target,
+        conf.did,
+        token,
+        Some(device_token_path),
+    ) {
+        Ok(c) => Arc::new(c),
+        Err(e) => {
+            eprintln!("Failed to open local MiIO socket: {}", e);
+            std::process::exit(1);
+        }
+    };
+
+    let ctx = HttpContext {
+        robot: client,
+        cloud_secret: conf.cloud_secret,
+        spoofed_ip,
+    };
+
+    let fds = fds_addr.unwrap_or_else(|| "127.0.0.1:8079".to_string());
+    if let Err(e) = spawn_fds_receiver(fds, ctx.clone()) {
+        eprintln!("Warning: failed to bind FDS receiver: {}", e);
+    }
+
+    let listen = listen_addr.unwrap_or_else(|| "0.0.0.0:80".to_string());
+    if let Err(e) = serve_http(&listen, ctx) {
+        eprintln!("HTTP server error: {}", e);
+        std::process::exit(1);
+    }
+}
