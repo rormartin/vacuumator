@@ -166,6 +166,10 @@ fn main() {
     if let Err(e) = spawn_fds_receiver(fds, ctx.clone()) {
         eprintln!("Warning: failed to bind FDS receiver: {}", e);
     }
+    // Dustfab DNATs TCP 203.0.113.1:80 (/gslb) to TCP 127.0.0.1:8053.
+    if let Err(e) = spawn_fds_receiver(format!("127.0.0.1:{}", DUMMYCLOUD_PORT), ctx.clone()) {
+        eprintln!("Warning: failed to bind TCP /gslb listener on 8053: {}", e);
+    }
 
     maybe_autostart_matter(&ctx);
     let listen = listen_addr.unwrap_or_else(|| "0.0.0.0:80".to_string());
