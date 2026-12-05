@@ -20,92 +20,168 @@
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 0.9rem; }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
-  header h1 { margin: 0; font-size: 1.25rem; }
-  .pills { display: flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; }
-  .pill { padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--card); border: 1px solid var(--border); font-weight: 600; }
-  nav { display: flex; gap: 0.35rem; margin-bottom: 0.85rem; overflow-x: auto; }
-  nav button { flex: 1 0 auto; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1px solid var(--border);
-               background: var(--card); color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.9rem; }
-  nav button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); overflow-x: hidden; }
+
+  /* Sticky Top Bar */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    padding: calc(0.6rem + env(safe-area-inset-top)) 0.85rem 0.6rem;
+    background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  .topbar-left { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+  .burger {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 42px; height: 42px; flex: 0 0 42px;
+    border-radius: 8px; border: 1px solid var(--border);
+    background: transparent; color: var(--text); font-size: 1.3rem; cursor: pointer;
+  }
+  .title-wrap { min-width: 0; }
+  .title-main { font-size: 1.05rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title-sub { font-size: 0.78rem; color: var(--muted); }
+  .pills { display: flex; gap: 0.35rem; align-items: center; flex-shrink: 0; }
+  .pill { padding: 0.22rem 0.55rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--border);
+          font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+
+  /* Slide-out Drawer + Backdrop */
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+    opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 30;
+  }
+  .backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; left: 0; bottom: 0; width: min(270px, 82vw);
+    background: var(--card); border-right: 1px solid var(--border);
+    transform: translateX(-100%); transition: transform 0.22s ease;
+    z-index: 40; display: flex; flex-direction: column;
+    padding: calc(1rem + env(safe-area-inset-top)) 0.85rem 1rem;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+  .drawer-hdr strong { font-size: 1.05rem; }
+  .drawer-nav { display: flex; flex-direction: column; gap: 0.4rem; }
+  .drawer-nav button {
+    width: 100%; min-height: 46px; text-align: left; padding: 0.65rem 0.85rem;
+    border-radius: 8px; border: 1px solid transparent; background: transparent;
+    color: var(--text); font-size: 0.95rem; font-weight: 600; cursor: pointer;
+  }
+  .drawer-nav button:hover { border-color: var(--border); }
+  .drawer-nav button.active { background: var(--accent); color: #fff; }
+
+  /* Desktop horizontal nav (hidden on mobile) */
+  .desktop-nav { display: none; gap: 0.4rem; margin-bottom: 0.85rem; }
+  .desktop-nav button {
+    flex: 1; min-height: 40px; padding: 0.5rem 0.75rem; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    cursor: pointer; font-weight: 600; font-size: 0.9rem;
+  }
+  .desktop-nav button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  @media (min-width: 720px) {
+    .burger { display: none; }
+    .desktop-nav { display: flex; }
+  }
+
+  /* Main Container & Cards */
+  .wrap { max-width: 780px; margin: 0 auto; padding: 0.85rem 0.85rem calc(1.5rem + env(safe-area-inset-bottom)); }
   .tab { display: none; }
   .tab.active { display: block; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem; margin-bottom: 0.85rem; }
-  .card h2 { margin: 0 0 0.6rem 0; font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .card h2 { margin: 0 0 0.6rem 0; font-size: 0.88rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
   .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
   .stat-lbl { font-size: 0.78rem; color: var(--muted); }
-  .stat-val { font-size: 1.05rem; font-weight: 600; }
-  button.btn { min-height: 42px; padding: 0.55rem 0.85rem; border-radius: 8px; border: 1px solid var(--border);
-               background: transparent; color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.9rem;
-               -webkit-tap-highlight-color: transparent; user-select: none; }
+  .stat-val { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+  button.btn {
+    min-height: 44px; padding: 0.55rem 0.85rem; border-radius: 8px; border: 1px solid var(--border);
+    background: transparent; color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.9rem;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+  }
   button.btn:hover { border-color: var(--accent); }
   button.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   button.btn.danger { border-color: var(--err); color: var(--err); }
   button.btn.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 0.5rem; }
+
   .map-box { position: relative; width: 100%; background: #0b0e14; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
-  canvas { display: block; width: 100%; height: min(52vh, 400px); touch-action: none; cursor: crosshair; }
-  .dpad { display: grid; grid-template-columns: repeat(3, 88px); gap: 0.6rem; justify-content: center; margin: 0.8rem 0; }
-  .dpad button { height: 68px; font-size: 1.2rem; touch-action: none; }
+  canvas { display: block; width: 100%; height: min(48vh, 380px); touch-action: none; cursor: crosshair; }
+
+  .dpad { display: grid; grid-template-columns: repeat(3, minmax(72px, 92px)); gap: 0.6rem; justify-content: center; margin: 0.8rem 0; }
+  .dpad button { height: 68px; font-size: 1.25rem; touch-action: none; }
+
   .bar-bg { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; margin: 0.35rem 0; }
   .bar-fill { height: 100%; background: var(--ok); }
   .timer-item { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
-                padding: 0.6rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+                padding: 0.65rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .timer-item:last-child { border-bottom: none; }
   .days { display: flex; gap: 0.35rem; flex-wrap: wrap; }
-  .days label { min-height: 40px; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.3rem 0.6rem;
+  .days label { min-height: 42px; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.65rem;
                 border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; cursor: pointer; }
   input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
   input[type="range"] { height: 36px; accent-color: var(--accent); }
-  input[type="time"], select { min-height: 42px; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px solid var(--border);
+  input[type="time"], select { min-height: 44px; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px solid var(--border);
                                background: var(--bg); color: var(--text); font-size: 0.95rem; }
-  #toast { position: fixed; bottom: 1rem; right: 1rem; padding: 0.55rem 0.9rem; border-radius: 8px;
-           background: var(--card); border: 1px solid var(--accent); font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 20; }
-  #toast.show { opacity: 1; }
-  @media (max-width: 600px) {
-    .wrap { padding: 0.7rem 0.7rem calc(5.2rem + env(safe-area-inset-bottom)); }
-    nav { position: fixed; bottom: 0; left: 0; right: 0; margin: 0; padding: 0.45rem 0.45rem calc(0.45rem + env(safe-area-inset-bottom));
-          background: var(--card); border-top: 1px solid var(--border); z-index: 15; gap: 0.25rem; }
-    nav button { min-height: 44px; padding: 0.45rem 0.35rem; font-size: 0.78rem; border-radius: 8px; }
-    button.btn { min-height: 44px; flex: 1 1 auto; }
-    #toast { bottom: calc(4.8rem + env(safe-area-inset-bottom)); left: 0.75rem; right: 0.75rem; text-align: center; }
+
+  #toast {
+    position: fixed; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    padding: 0.55rem 1rem; border-radius: 8px; background: var(--card); border: 1px solid var(--accent);
+    font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 50;
+    max-width: 90vw; text-align: center;
   }
+  #toast.show { opacity: 1; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>Vacuumator</h1>
-    <div class="pills">
-      <span class="pill" id="p-state">—</span>
-      <span class="pill" id="p-batt">—%</span>
-      <span class="pill" id="p-err" style="display:none;border-color:var(--err);color:var(--err)">Err 0</span>
-    </div>
-  </header>
 
-  <nav id="tabs">
-    <button class="active" data-tab="map">Map</button>
-    <button data-tab="manual">Manual</button>
-    <button data-tab="schedules">Schedules</button>
-    <button data-tab="consumables">Consumables</button>
-    <button data-tab="settings">Settings</button>
+<header class="topbar">
+  <div class="topbar-left">
+    <button class="burger" id="burgerBtn" aria-label="Open menu">☰</button>
+    <div class="title-wrap">
+      <div class="title-main">Vacuumator</div>
+      <div class="title-sub" id="section-title">Map &amp; Control</div>
+    </div>
+  </div>
+  <div class="pills">
+    <span class="pill" id="p-state">—</span>
+    <span class="pill" id="p-batt">—%</span>
+    <span class="pill" id="p-err" style="display:none;border-color:var(--err);color:var(--err)">Err 0</span>
+  </div>
+</header>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="Sections">
+  <div class="drawer-hdr">
+    <strong>Sections</strong>
+    <button class="burger" id="closeDrawerBtn" aria-label="Close menu">✕</button>
+  </div>
+  <nav class="drawer-nav" id="drawer-tabs">
+    <button class="active" data-tab="map" data-title="Map &amp; Control">Map &amp; Control</button>
+    <button data-tab="manual" data-title="Manual Control">Manual Control</button>
+    <button data-tab="schedules" data-title="Scheduled Runs">Scheduled Runs</button>
+    <button data-tab="consumables" data-title="Consumables">Consumables</button>
+    <button data-tab="settings" data-title="Settings &amp; Info">Settings &amp; Info</button>
+  </nav>
+</aside>
+
+<main class="wrap">
+  <nav class="desktop-nav" id="desktop-tabs">
+    <button class="active" data-tab="map" data-title="Map &amp; Control">Map</button>
+    <button data-tab="manual" data-title="Manual Control">Manual</button>
+    <button data-tab="schedules" data-title="Scheduled Runs">Schedules</button>
+    <button data-tab="consumables" data-title="Consumables">Consumables</button>
+    <button data-tab="settings" data-title="Settings &amp; Info">Settings</button>
   </nav>
 
-  <!-- MAP & CONTROL TAB -->
+  <!-- MAP & CONTROL SECTION -->
   <section id="tab-map" class="tab active">
     <div class="card">
-      <div class="row" style="justify-content:space-between;margin-bottom:0.5rem;">
+      <div class="row" style="justify-content:space-between;margin-bottom:0.6rem;">
         <div class="row">
           <button class="btn selected" data-mode="view" onclick="setMapMode('view')">View</button>
           <button class="btn" data-mode="goto" onclick="setMapMode('goto')">Go-To</button>
           <button class="btn" data-mode="zone" onclick="setMapMode('zone')">Zone</button>
         </div>
-        <div class="row">
-          <button class="btn" onclick="pollMap()">Refresh Map</button>
-        </div>
+        <button class="btn" onclick="pollMap()">Refresh Map</button>
       </div>
       <div class="map-box"><canvas id="mapCanvas"></canvas></div>
       <div id="zone-bar" class="row" style="display:none;margin-top:0.6rem;">
@@ -123,7 +199,7 @@
 
     <div class="card">
       <h2>Controls</h2>
-      <div class="row">
+      <div class="btn-grid">
         <button class="btn primary" onclick="postCmd('/api/control/start')">Start</button>
         <button class="btn" onclick="postCmd('/api/control/pause')">Pause</button>
         <button class="btn" onclick="postCmd('/api/control/stop')">Stop</button>
@@ -131,7 +207,7 @@
         <button class="btn" onclick="postCmd('/api/control/locate')">Locate</button>
       </div>
       <h2 style="margin-top:0.9rem;">Fan Speed</h2>
-      <div class="row" id="fan-btns">
+      <div class="btn-grid" id="fan-btns">
         <button class="btn" data-fan="min" onclick="postCmd('/api/fan/min')">Min</button>
         <button class="btn" data-fan="low" onclick="postCmd('/api/fan/low')">Low</button>
         <button class="btn" data-fan="medium" onclick="postCmd('/api/fan/medium')">Medium</button>
@@ -141,13 +217,13 @@
     </div>
   </section>
 
-  <!-- MANUAL CONTROL TAB -->
+  <!-- MANUAL CONTROL SECTION -->
   <section id="tab-manual" class="tab">
     <div class="card">
       <h2>Manual Control</h2>
-      <div class="row" style="margin-bottom:0.5rem;">
-        <button class="btn primary" onclick="postCmd('/api/manual/start')">Enable Remote Control</button>
-        <button class="btn danger" onclick="postCmd('/api/manual/end')">Disable Remote Control</button>
+      <div class="btn-grid" style="margin-bottom:0.6rem;">
+        <button class="btn primary" onclick="postCmd('/api/manual/start')">Enable Remote</button>
+        <button class="btn danger" onclick="postCmd('/api/manual/end')">Disable Remote</button>
       </div>
       <div class="dpad">
         <div></div>
@@ -164,7 +240,7 @@
     </div>
   </section>
 
-  <!-- SCHEDULES TAB -->
+  <!-- SCHEDULES SECTION -->
   <section id="tab-schedules" class="tab">
     <div class="card">
       <h2>Scheduled Runs (Firmware Timers)</h2>
@@ -172,8 +248,8 @@
     </div>
     <div class="card">
       <h2>Add Schedule</h2>
-      <div class="row" style="margin-bottom:0.6rem;">
-        <label class="stat-lbl">Time:</label>
+      <div class="row" style="margin-bottom:0.65rem;">
+        <label class="stat-lbl" for="t-time">Time:</label>
         <input type="time" id="t-time" value="09:00">
       </div>
       <div class="days" id="t-days" style="margin-bottom:0.75rem;">
@@ -192,7 +268,7 @@
     </div>
   </section>
 
-  <!-- CONSUMABLES TAB -->
+  <!-- CONSUMABLES SECTION -->
   <section id="tab-consumables" class="tab">
     <div class="card">
       <h2>Consumables</h2>
@@ -200,7 +276,7 @@
     </div>
   </section>
 
-  <!-- SETTINGS & STATS TAB -->
+  <!-- SETTINGS & STATS SECTION -->
   <section id="tab-settings" class="tab">
     <div class="card">
       <h2>Robot Settings</h2>
@@ -233,7 +309,7 @@
     </div>
 
     <div class="card">
-      <h2>Total Statistics & System Info</h2>
+      <h2>Total Statistics &amp; System Info</h2>
       <div class="grid3" style="margin-bottom:0.6rem;">
         <div><div class="stat-lbl">Total Area</div><div class="stat-val" id="st-area">—</div></div>
         <div><div class="stat-lbl">Total Time</div><div class="stat-val" id="st-time">—</div></div>
@@ -245,7 +321,8 @@
       </div>
     </div>
   </section>
-</div>
+</main>
+
 <div id="toast"></div>
 
 <script>
@@ -265,18 +342,28 @@ function toast(msg) {
   el._t = setTimeout(() => el.classList.remove('show'), 2500);
 }
 
-// Tabs
-document.querySelectorAll('#tabs button').forEach(btn => {
-  btn.onclick = () => {
-    document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    btn.classList.add('active');
-    $('tab-' + btn.dataset.tab).classList.add('active');
-    if (btn.dataset.tab === 'map') drawMap();
-    if (btn.dataset.tab === 'schedules') loadTimers();
-    if (btn.dataset.tab === 'consumables') loadConsumables();
-    if (btn.dataset.tab === 'settings') { loadSettings(); loadStats(); loadSysinfo(); }
-  };
+// Burger menu + drawer
+function openDrawer() { $('drawer').classList.add('open'); $('backdrop').classList.add('open'); }
+function closeDrawer() { $('drawer').classList.remove('open'); $('backdrop').classList.remove('open'); }
+$('burgerBtn').onclick = openDrawer;
+$('closeDrawerBtn').onclick = closeDrawer;
+$('backdrop').onclick = closeDrawer;
+
+function selectSection(tabName, title) {
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  $('tab-' + tabName).classList.add('active');
+  $('section-title').textContent = title;
+  closeDrawer();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (tabName === 'map') drawMap();
+  if (tabName === 'schedules') loadTimers();
+  if (tabName === 'consumables') loadConsumables();
+  if (tabName === 'settings') { loadSettings(); loadStats(); loadSysinfo(); }
+}
+
+document.querySelectorAll('[data-tab]').forEach(btn => {
+  btn.onclick = () => selectSection(btn.dataset.tab, btn.dataset.title || btn.textContent);
 });
 
 async function apiJson(url, method = 'GET', body = null) {
@@ -319,7 +406,7 @@ function setMapMode(m) {
   mapMode = m;
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('selected', b.dataset.mode === m));
   $('zone-bar').style.display = m === 'zone' ? 'flex' : 'none';
-  if (m === 'goto') toast('Click on the map to send robot there');
+  if (m === 'goto') toast('Tap the map to send robot there');
   if (m === 'zone') toast('Drag on the map to draw a cleaning zone');
 }
 
@@ -351,7 +438,7 @@ function drawMap() {
   if (!mapData || !mapData.width) {
     ctx.fillStyle = '#8f9bb3';
     ctx.font = '14px system-ui';
-    ctx.fillText('No map received yet. Click Refresh Map.', 16, 30);
+    ctx.fillText('No map received yet. Tap Refresh Map.', 16, 30);
     return;
   }
 
@@ -369,7 +456,6 @@ function drawMap() {
     oy + (py - mapData.top) * scale
   ];
 
-  // Decode base64 grid (0=empty, 1=wall, 2=floor)
   const bin = atob(mapData.pixels_b64);
   const off = document.createElement('canvas');
   off.width = mapData.width;
@@ -387,7 +473,6 @@ function drawMap() {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, ox, oy, mapData.width * scale, mapData.height * scale);
 
-  // Path
   if (mapData.path && mapData.path.length > 1) {
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
     ctx.lineWidth = Math.max(1.5, scale * 0.35);
@@ -399,14 +484,12 @@ function drawMap() {
     ctx.stroke();
   }
 
-  // Charger
   if (mapData.charger) {
     const [cx, cy] = toCanvas(mapData.charger.x, mapData.charger.y);
     ctx.fillStyle = '#22c55e';
     ctx.beginPath(); ctx.arc(cx, cy, Math.max(5, scale * 1.4), 0, Math.PI * 2); ctx.fill();
   }
 
-  // Go-To target
   if (mapData.goto_target) {
     const [cx, cy] = toCanvas(mapData.goto_target.x, mapData.goto_target.y);
     ctx.strokeStyle = '#f59e0b';
@@ -414,7 +497,6 @@ function drawMap() {
     ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.stroke();
   }
 
-  // Robot pose
   if (mapData.robot) {
     const [cx, cy] = toCanvas(mapData.robot.x, mapData.robot.y);
     const r = Math.max(6, scale * 1.8);
@@ -426,7 +508,6 @@ function drawMap() {
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(rad) * r, cy + Math.sin(rad) * r); ctx.stroke();
   }
 
-  // Drawn zones
   const drawRect = (z, color) => {
     const [x1, y1] = toCanvas(Math.min(z.x1_px, z.x2_px), Math.min(z.y1_px, z.y2_px));
     const [x2, y2] = toCanvas(Math.max(z.x1_px, z.x2_px), Math.max(z.y1_px, z.y2_px));
