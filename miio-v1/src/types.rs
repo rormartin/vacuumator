@@ -35,8 +35,8 @@ impl FanSpeed {
 
     pub fn from_str_name(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
-            "min" | "quiet" => Some(FanSpeed::Min),
-            "low" => Some(FanSpeed::Low),
+            "min" | "whisper" => Some(FanSpeed::Min),
+            "low" | "quiet" => Some(FanSpeed::Low),
             "medium" | "balanced" => Some(FanSpeed::Medium),
             "high" | "turbo" => Some(FanSpeed::High),
             "max" => Some(FanSpeed::Max),

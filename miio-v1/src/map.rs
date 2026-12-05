@@ -62,14 +62,20 @@ pub fn px_to_mm(px: f32, py: f32) -> (i32, i32) {
     (x_mm, y_mm)
 }
 
+const MAX_DECOMPRESSED_MAP_BYTES: u64 = 8 * 1024 * 1024;
+
 /// Parse a raw or gzip-compressed Roborock `RRMap` payload.
 pub fn parse_rrmap(raw: &[u8]) -> Result<MapData, String> {
     let data = if raw.len() >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
-        let mut decoder = GzDecoder::new(raw);
+        let decoder = GzDecoder::new(raw);
         let mut out = Vec::new();
         decoder
+            .take(MAX_DECOMPRESSED_MAP_BYTES + 1)
             .read_to_end(&mut out)
             .map_err(|e| format!("gzip decompress failed: {}", e))?;
+        if (out.len() as u64) > MAX_DECOMPRESSED_MAP_BYTES {
+            return Err("RRMap payload exceeds size limit".to_string());
+        }
         out
     } else {
         raw.to_vec()
@@ -108,10 +114,16 @@ pub fn parse_rrmap(raw: &[u8]) -> Result<MapData, String> {
             data[offset + 7],
         ]) as usize;
 
-        if bhlen < 8 || offset + bhlen + bdlen > data.len() {
+        let Some(body_start) = offset.checked_add(bhlen) else {
+            break;
+        };
+        let Some(body_end) = body_start.checked_add(bdlen) else {
+            break;
+        };
+        if bhlen < 8 || body_end > data.len() {
             break;
         }
-        let body = &data[offset + bhlen..offset + bhlen + bdlen];
+        let body = &data[body_start..body_end];
 
         match btype {
             BLOCK_CHARGER if bdlen >= 8 => {
@@ -158,26 +170,28 @@ pub fn parse_rrmap(raw: &[u8]) -> Result<MapData, String> {
                 if raw_width > 0 && raw_height > 0 {
                     let w = raw_width as usize;
                     let h = raw_height as usize;
-                    if body.len() >= w * h {
-                        left = raw_left;
-                        top = MAP_DIMENSION_PIXELS - raw_top - raw_height;
-                        width = raw_width as u32;
-                        height = raw_height as u32;
-                        pixels = vec![0u8; w * h];
+                    if let Some(area) = w.checked_mul(h) {
+                        if body.len() >= area {
+                            left = raw_left;
+                            top = MAP_DIMENSION_PIXELS - raw_top - raw_height;
+                            width = raw_width as u32;
+                            height = raw_height as u32;
+                            pixels = vec![0u8; area];
 
-                        // Flip vertically into top-left display coordinates.
-                        for row in 0..h {
-                            let dst_row = h - 1 - row;
-                            for col in 0..w {
-                                let v = body[row * w + col];
-                                let cell = if v == 0 {
-                                    0
-                                } else if (v & 0b111) == 1 {
-                                    1 // wall
-                                } else {
-                                    2 // floor
-                                };
-                                pixels[dst_row * w + col] = cell;
+                            // Flip vertically into top-left display coordinates.
+                            for row in 0..h {
+                                let dst_row = h - 1 - row;
+                                for col in 0..w {
+                                    let v = body[row * w + col];
+                                    let cell = if v == 0 {
+                                        0
+                                    } else if (v & 0b111) == 1 {
+                                        1 // wall
+                                    } else {
+                                        2 // floor
+                                    };
+                                    pixels[dst_row * w + col] = cell;
+                                }
                             }
                         }
                     }

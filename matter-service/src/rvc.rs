@@ -330,6 +330,8 @@ impl ClusterHandler for RvcOpStateHandler<'_> {
                         let _ = self.clean_mode.apply_mode(clean_m, RVC_ENDPOINT_ID, &ctx);
                         self.syncing.store(false, Ordering::SeqCst);
                     }
+                    // Ensure startup guard is released after the first sync cycle.
+                    self.syncing.store(false, Ordering::SeqCst);
                 }
                 embassy_time::Timer::after(embassy_time::Duration::from_secs(2)).await;
             }

@@ -3,8 +3,11 @@
 # and that Vacuumator is running and healthy.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
 ROBOT_HOST="${ROBOT_HOST:-}"
-SSH_KEY="${SSH_KEY:-backups/ssh/dustfab-vacuumator.key}"
+SSH_KEY="${SSH_KEY:-${REPO_ROOT}/backups/ssh/dustfab-vacuumator.key}"
 
 usage() {
     cat <<'EOF'
@@ -22,8 +25,8 @@ EOF
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --host) ROBOT_HOST="$2"; shift 2 ;;
-        --key)  SSH_KEY="$2"; shift 2 ;;
+        --host) [[ $# -ge 2 ]] || { echo "Error: --host requires a value." >&2; exit 2; }; ROBOT_HOST="$2"; shift 2 ;;
+        --key)  [[ $# -ge 2 ]] || { echo "Error: --key requires a value." >&2; exit 2; }; SSH_KEY="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage; exit 2 ;;
     esac
@@ -109,8 +112,8 @@ fi
 
 if [ -f /mnt/data/vacuumator-matter/autostart ]; then
     echo "[Matter] Checking matter-service process (autostart enabled)..."
-    MATTER_LINE="$(ps -o pid,rss,comm | grep '[m]atter-service' || true)"
-    if [ -n "$MATTER_LINE" ] && ! printf '%s\n' "$MATTER_LINE" | grep -q 'defunct'; then
+    MATTER_LINE="$(ps -o pid,stat,rss,comm | grep '[m]atter-service' || true)"
+    if [ -n "$MATTER_LINE" ] && ! printf '%s\n' "$MATTER_LINE" | awk '{print $2}' | grep -q 'Z'; then
         echo "  OK: $MATTER_LINE"
     else
         echo "  FAIL: matter-service is not running cleanly (${MATTER_LINE:-missing})."

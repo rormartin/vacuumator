@@ -183,7 +183,9 @@ fn main() -> Result<(), Error> {
     write_matter_status(&store_dir, &comm_data, dev_det);
     let kv = stack.kv(store);
 
-    let syncing = Arc::new(AtomicBool::new(false));
+    // Keep syncing=true during LifecycleOp::Startup so ModeHandler::apply_startup_mode
+    // does not send unintended stop/start/fan commands before initial robot status sync.
+    let syncing = Arc::new(AtomicBool::new(true));
     let run_mode = ModeHandler::new(
         Dataver::new_rand(&mut rand),
         VENDOR_KEYS_START + 0x10,
@@ -299,14 +301,19 @@ fn load_or_generate_comm_params(store_dir: &Path) -> (u32, u16) {
     let discriminator: u16 = rng.random_range(0..=4095);
 
     let _ = fs::create_dir_all(store_dir);
-    let _ = fs::write(
-        &comm_path,
+    let tmp_path = store_dir.join("comm.json.tmp");
+    if fs::write(
+        &tmp_path,
         serde_json::to_vec(&serde_json::json!({
             "passcode": passcode,
             "discriminator": discriminator,
         }))
         .unwrap_or_default(),
-    );
+    )
+    .is_ok()
+    {
+        let _ = fs::rename(&tmp_path, &comm_path);
+    }
     (passcode, discriminator)
 }
 
@@ -346,10 +353,10 @@ fn write_matter_status(store_dir: &Path, comm_data: &BasicCommData, dev_det: &Ba
         "sw_ver": dev_det.sw_ver_str,
         "store_dir": store_dir.display().to_string(),
     });
-    let _ = fs::write(
-        store_dir.join("status.json"),
-        serde_json::to_vec(&status).unwrap_or_default(),
-    );
+    let tmp_path = store_dir.join("status.json.tmp");
+    if fs::write(&tmp_path, serde_json::to_vec(&status).unwrap_or_default()).is_ok() {
+        let _ = fs::rename(&tmp_path, store_dir.join("status.json"));
+    }
 }
 
 fn render_qr_svg(qr: &Qr<'_>) -> String {

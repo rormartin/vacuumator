@@ -37,9 +37,9 @@ EOF
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --host) ROBOT_HOST="$2"; shift 2 ;;
-        --key) SSH_KEY="$2"; shift 2 ;;
-        --backup-dir) BACKUP_DIR="$2"; shift 2 ;;
+        --host) [[ $# -ge 2 ]] || { echo "Error: --host requires a value." >&2; exit 2; }; ROBOT_HOST="$2"; shift 2 ;;
+        --key) [[ $# -ge 2 ]] || { echo "Error: --key requires a value." >&2; exit 2; }; SSH_KEY="$2"; shift 2 ;;
+        --backup-dir) [[ $# -ge 2 ]] || { echo "Error: --backup-dir requires a value." >&2; exit 2; }; BACKUP_DIR="$2"; shift 2 ;;
         --no-backup) DO_BACKUP=0; shift ;;
         --build) DO_BUILD=1; shift ;;
         --enable-matter-autostart) ENABLE_MATTER_AUTOSTART=1; shift ;;

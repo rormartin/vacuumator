@@ -7,8 +7,8 @@ use serde_json::json;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -24,6 +24,7 @@ pub struct HttpContext {
     pub mock_mode: bool,
     pub matter_bin: PathBuf,
     pub matter_store: PathBuf,
+    pub matter_child: Arc<Mutex<Option<Child>>>,
 }
 
 #[derive(Deserialize)]
@@ -377,7 +378,35 @@ fn read_sysinfo() -> serde_json::Value {
     })
 }
 
+fn is_matter_pid_alive(pid: u64) -> bool {
+    let comm_path = format!("/proc/{}/comm", pid);
+    let stat_path = format!("/proc/{}/stat", pid);
+    let comm_ok = fs::read_to_string(&comm_path)
+        .map(|s| s.trim() == "matter-service")
+        .unwrap_or(false);
+    if !comm_ok {
+        return false;
+    }
+    // Check process state in /proc/<pid>/stat: "pid (comm) S ..." -> reject 'Z' (zombie).
+    fs::read_to_string(&stat_path)
+        .ok()
+        .and_then(|s| s.rsplit_once(')').map(|(_, rest)| rest.trim_start().starts_with('Z')))
+        .map(|is_zombie| !is_zombie)
+        .unwrap_or(false)
+}
+
+fn reap_matter_child(child_slot: &mut Option<Child>) {
+    if let Some(child) = child_slot.as_mut() {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            *child_slot = None;
+        }
+    }
+}
+
 fn read_matter_status(ctx: &HttpContext) -> serde_json::Value {
+    if let Ok(mut guard) = ctx.matter_child.lock() {
+        reap_matter_child(&mut guard);
+    }
     let status_path = ctx.matter_store.join("status.json");
     let raw = fs::read_to_string(&status_path).ok();
     let parsed: Option<serde_json::Value> = raw.and_then(|s| serde_json::from_str(&s).ok());
@@ -385,7 +414,7 @@ fn read_matter_status(ctx: &HttpContext) -> serde_json::Value {
         .as_ref()
         .and_then(|v| v.get("pid"))
         .and_then(|v| v.as_u64());
-    let running = pid.map(|p| Path::new(&format!("/proc/{}", p)).exists()).unwrap_or(false);
+    let running = pid.map(is_matter_pid_alive).unwrap_or(false);
     let ipv6_disabled = fs::read_to_string("/proc/sys/net/ipv6/conf/wlan0/disable_ipv6")
         .map(|s| s.trim() == "1")
         .unwrap_or(false);
@@ -407,18 +436,38 @@ fn read_matter_status(ctx: &HttpContext) -> serde_json::Value {
     })
 }
 
-fn stop_matter(ctx: &HttpContext) -> Result<(), String> {
+fn stop_matter_locked(ctx: &HttpContext, child_slot: &mut Option<Child>) -> Result<(), String> {
+    reap_matter_child(child_slot);
+    if let Some(mut child) = child_slot.take() {
+        let pid = child.id() as u64;
+        if is_matter_pid_alive(pid) {
+            let _ = Command::new("kill").arg(pid.to_string()).status();
+            for _ in 0..15 {
+                if matches!(child.try_wait(), Ok(Some(_))) {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
     let status_path = ctx.matter_store.join("status.json");
     if let Ok(raw) = fs::read_to_string(&status_path) {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
             if let Some(pid) = v.get("pid").and_then(|p| p.as_u64()) {
-                let _ = Command::new("kill").arg(pid.to_string()).status();
-                let proc_path = format!("/proc/{}", pid);
-                for _ in 0..15 {
-                    if !Path::new(&proc_path).exists() {
-                        break;
+                if is_matter_pid_alive(pid) {
+                    let _ = Command::new("kill").arg(pid.to_string()).status();
+                    for _ in 0..15 {
+                        if !is_matter_pid_alive(pid) {
+                            break;
+                        }
+                        thread::sleep(Duration::from_millis(100));
                     }
-                    thread::sleep(Duration::from_millis(100));
+                    if is_matter_pid_alive(pid) {
+                        let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+                    }
                 }
             }
         }
@@ -427,9 +476,17 @@ fn stop_matter(ctx: &HttpContext) -> Result<(), String> {
     Ok(())
 }
 
+fn stop_matter(ctx: &HttpContext) -> Result<(), String> {
+    let mut guard = ctx
+        .matter_child
+        .lock()
+        .map_err(|_| "matter lock poisoned".to_string())?;
+    stop_matter_locked(ctx, &mut guard)
+}
+
 fn ensure_matter_ipv6_firewall() {
-    // Allow link-local IPv6 (fe80::/10) and link-local multicast (ff02::/16) on wlan0
-    // for Matter mDNS and PASE/CASE sessions, while keeping global IPv6 DROPped.
+    // Allow link-local IPv6 (fe80::/10), local ULA (fc00::/7), and link-local multicast
+    // (ff02::/16) on wlan0 for Matter mDNS and PASE/CASE sessions, while keeping global IPv6 DROPped.
     let rules: &[&[&str]] = &[
         &["INPUT", "-i", "wlan0", "-s", "fe80::/10", "-j", "ACCEPT"],
         &["INPUT", "-i", "wlan0", "-s", "fc00::/7", "-j", "ACCEPT"],
@@ -441,17 +498,17 @@ fn ensure_matter_ipv6_firewall() {
     for rule in rules {
         let check = Command::new("ip6tables").arg("-C").args(*rule).status();
         if !matches!(check, Ok(s) if s.success()) {
-            let _ = Command::new("ip6tables").arg("-A").args(*rule).status();
+            let _ = Command::new("ip6tables").arg("-I").args(*rule).status();
         }
     }
 }
 
-fn start_matter(ctx: &HttpContext) -> Result<(), String> {
+fn start_matter_locked(ctx: &HttpContext, child_slot: &mut Option<Child>) -> Result<(), String> {
     if !ctx.matter_bin.exists() {
         return Err(format!("matter-service binary not found at {}", ctx.matter_bin.display()));
     }
-    let _ = stop_matter(ctx);
-    // Best-effort enable IPv6 link-local and link-local-only ip6tables rules on wlan0.
+    let _ = stop_matter_locked(ctx, child_slot);
+    // Best-effort enable IPv6 link-local and local ULA ip6tables rules on wlan0.
     let _ = fs::write("/proc/sys/net/ipv6/conf/wlan0/disable_ipv6", b"0\n");
     ensure_matter_ipv6_firewall();
     thread::sleep(Duration::from_millis(250));
@@ -471,15 +528,30 @@ fn start_matter(ctx: &HttpContext) -> Result<(), String> {
         cmd.stdout(Stdio::null()).stderr(Stdio::null());
     }
     cmd.stdin(Stdio::null());
-    cmd.spawn().map_err(|e| format!("failed to start matter-service: {}", e))?;
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("failed to start matter-service: {}", e))?;
+    *child_slot = Some(child);
 
     for _ in 0..15 {
         thread::sleep(Duration::from_millis(200));
+        reap_matter_child(child_slot);
+        if child_slot.is_none() {
+            return Err("matter-service exited during startup; check /tmp/matter-service.log".to_string());
+        }
         if ctx.matter_store.join("status.json").exists() {
             break;
         }
     }
     Ok(())
+}
+
+fn start_matter(ctx: &HttpContext) -> Result<(), String> {
+    let mut guard = ctx
+        .matter_child
+        .lock()
+        .map_err(|_| "matter lock poisoned".to_string())?;
+    start_matter_locked(ctx, &mut guard)
 }
 
 pub fn maybe_autostart_matter(ctx: &HttpContext) {
@@ -503,13 +575,17 @@ fn set_matter_autostart(ctx: &HttpContext, enabled: bool) -> Result<(), String> 
 }
 
 fn reset_matter(ctx: &HttpContext) -> Result<(), String> {
+    let mut guard = ctx
+        .matter_child
+        .lock()
+        .map_err(|_| "matter lock poisoned".to_string())?;
     let keep_autostart = ctx.matter_store.join("autostart").exists();
-    let _ = stop_matter(ctx);
+    let _ = stop_matter_locked(ctx, &mut guard);
     let _ = fs::remove_dir_all(&ctx.matter_store);
     if keep_autostart {
         let _ = set_matter_autostart(ctx, true);
     }
-    start_matter(ctx)
+    start_matter_locked(ctx, &mut guard)
 }
 
 fn write_cmd(stream: &mut TcpStream, res: Result<(), String>) -> io::Result<()> {

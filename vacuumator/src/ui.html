@@ -719,20 +719,55 @@ const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 async function loadTimers() {
   const list = await apiJson('/api/timers');
   const el = $('timer-list');
-  if (list.error) { el.innerHTML = '<div class="stat-lbl">' + list.error + '</div>'; return; }
-  if (!list.length) { el.innerHTML = '<div class="stat-lbl">No scheduled runs configured.</div>'; return; }
-  el.innerHTML = list.map(t => {
+  el.textContent = '';
+  if (list.error) {
+    const d = document.createElement('div');
+    d.className = 'stat-lbl';
+    d.textContent = String(list.error);
+    el.appendChild(d);
+    return;
+  }
+  if (!list.length) {
+    const d = document.createElement('div');
+    d.className = 'stat-lbl';
+    d.textContent = 'No scheduled runs configured.';
+    el.appendChild(d);
+    return;
+  }
+  list.forEach(t => {
     const hh = String(t.hour).padStart(2, '0');
     const mm = String(t.minute).padStart(2, '0');
     const days = t.days.length ? t.days.map(d => DAY_NAMES[d] || d).join(', ') : 'Every day';
-    return `<div class="timer-item">
-      <div><strong>${hh}:${mm}</strong> <span class="stat-lbl">(${days})</span></div>
-      <div class="row">
-        <button class="btn ${t.enabled ? 'primary' : ''}" onclick="toggleTimer('${t.id}', ${!t.enabled})">${t.enabled ? 'On' : 'Off'}</button>
-        <button class="btn danger" onclick="deleteTimer('${t.id}')">Delete</button>
-      </div>
-    </div>`;
-  }).join('');
+
+    const item = document.createElement('div');
+    item.className = 'timer-item';
+
+    const info = document.createElement('div');
+    const strong = document.createElement('strong');
+    strong.textContent = hh + ':' + mm;
+    const span = document.createElement('span');
+    span.className = 'stat-lbl';
+    span.textContent = ' (' + days + ')';
+    info.appendChild(strong);
+    info.appendChild(span);
+
+    const actions = document.createElement('div');
+    actions.className = 'row';
+    const tog = document.createElement('button');
+    tog.className = 'btn' + (t.enabled ? ' primary' : '');
+    tog.textContent = t.enabled ? 'On' : 'Off';
+    tog.onclick = () => toggleTimer(String(t.id), !t.enabled);
+    const del = document.createElement('button');
+    del.className = 'btn danger';
+    del.textContent = 'Delete';
+    del.onclick = () => deleteTimer(String(t.id));
+    actions.appendChild(tog);
+    actions.appendChild(del);
+
+    item.appendChild(info);
+    item.appendChild(actions);
+    el.appendChild(item);
+  });
 }
 
 async function addTimer() {
@@ -829,12 +864,28 @@ function saveMatterAutostart() {
   postCmd('/api/matter/autostart', { enabled: $('m-autostart').checked });
 }
 function copyMatterCode() {
-  const code = $('m-code').textContent.replace(/-/g, '');
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(code).then(() => toast('Pairing code copied'));
+  const code = $('m-code').textContent.replace(/-/g, '').trim();
+  if (!code || code === '—') return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(() => toast('Pairing code copied')).catch(() => fallbackCopy(code));
   } else {
-    toast(code);
+    fallbackCopy(code);
   }
+}
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    toast('Pairing code copied');
+  } catch (_) {
+    toast(text);
+  }
+  document.body.removeChild(ta);
 }
 
 async function loadStats() {

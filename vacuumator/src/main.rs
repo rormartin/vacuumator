@@ -94,6 +94,7 @@ fn main() {
             mock_mode: true,
             matter_bin,
             matter_store,
+            matter_child: Arc::new(Mutex::new(None)),
         };
         maybe_autostart_matter(&ctx);
         if let Err(e) = serve_http(&listen, ctx) {
@@ -160,6 +161,7 @@ fn main() {
         mock_mode: false,
         matter_bin,
         matter_store,
+        matter_child: Arc::new(Mutex::new(None)),
     };
 
     let fds = fds_addr.unwrap_or_else(|| "127.0.0.1:8079".to_string());
