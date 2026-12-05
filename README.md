@@ -58,6 +58,21 @@ Vacuumator stands on the shoulders of many open-source projects and hardware res
 
 See [docs/RESOURCES.md](docs/RESOURCES.md) for pinned commit hashes and verified documentation links.
 
+## Contributing & Releases
+
+Direct pushes to `master` are blocked by branch protection. Submit all changes through Pull Requests:
+
+1. **Create a branch** from `master` (for example, `feat/<name>`, `fix/<name>`, or `docs/<name>`).
+2. **Test locally** before opening a PR (see [Development Guide](docs/DEVELOPMENT.md)):
+   ```bash
+   cargo test
+   (cd matter-service && cargo check)
+   ```
+3. **Open a Pull Request** targeting `master`. The [CI workflow](.github/workflows/ci.yml) runs `test-and-lint` (unit tests, `matter-service` check, script syntax, and Markdown links) and `build-armv7` (static ARMv7 musl builds). Both checks must pass and your branch must be up to date with `master` before merging.
+4. **Automated Releases**: Every merge into `master` triggers the [Release workflow](.github/workflows/release.yml). It runs tests, cross-compiles `vacuumator-armv7-musl` and `matter-service-armv7-musl`, generates `SHA256SUMS.txt`, and publishes a GitHub Release:
+   - Bump `version` in [vacuumator/Cargo.toml](vacuumator/Cargo.toml) before merging to publish a specific minor or major version (for example, `v0.2.0`).
+   - Otherwise, the workflow auto-increments the patch version from the latest `vX.Y.Z` tag (for example, `v0.1.0` -> `v0.1.1`).
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
