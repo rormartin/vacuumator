@@ -5,13 +5,13 @@ This document tracks unverified technical questions, missing cluster work, and l
 ## Robot Environment and Runtime Questions
 
 1. **Multicast, mDNS, and IPv6 link-local on the robot**:
-   Does Valetudo's Wi-Fi setup on the Gen1 V1 (Realtek RTL8189ETV, Linux kernel 3.4.x) leave multicast, mDNS, and IPv6 link-local usable for Matter commissioning and operational discovery?
-2. **Free RAM during cleaning**:
-   How much RAM is free on the 512 MB robot while cleaning and running Valetudo (`valetudo-armv7`)? Can `matter-service` run safely inside that budget without OOM kills?
-3. **Static musl binary on Ubuntu 14.04 / kernel 3.4.x**:
-   Can a static `armv7-unknown-linux-musleabihf` binary built with modern Rust and musl run cleanly on the robot's Ubuntu 14.04 userland and Linux kernel 3.4.x without hitting unsupported syscalls (for example `getrandom` or `statx` fallback behavior)?
-4. **Autostart mechanism**:
-   Where should `matter-service` autostart on boot: via a Valetudo hook or via a firmware init script (similar to `/etc/init/S11valetudo`, cited in https://valetudo.cloud/pages/usage/upgrading/)?
+   Does Valetudo's Wi-Fi setup on the Gen1 V1 (Realtek RTL8189ETV, Linux kernel 3.4.39) leave multicast, mDNS, and IPv6 link-local usable for Matter commissioning and operational discovery? (Still to verify before Phase 2.)
+2. **Free RAM during cleaning (ANSWERED)**:
+   Verified live on `rockrobo.vacuum.v1` during active cleaning: **214 MB** available with Valetudo (58 MB RSS) vs **256 MB** available with `vacuumator` (< 1 MB RSS). Plenty of headroom for `rs-matter`.
+3. **Static musl binary on Ubuntu 14.04 / kernel 3.4.x (ANSWERED)**:
+   Verified live on `Linux rockrobo 3.4.39 armv7l`: static `armv7-unknown-linux-musleabihf` binary built with `rustc 1.100.1` + `rust-lld` runs cleanly with no syscall errors.
+4. **Autostart mechanism (ANSWERED)**:
+   The robot uses **Upstart** (`/etc/init/valetudo.conf`, `start on started network-interface INTERFACE=wlan0`, `exec /usr/local/bin/valetudo`). Permanent deployment can replace the binary or add an Upstart service after backing up `/usr/local/bin/valetudo`.
 5. **Uncertified Matter RVC in Google Home**:
    Does Google Home accept an uncertified custom Matter Robot Vacuum Cleaner (`0x0074`) device during local commissioning (for example with test vendor ID / Google Home Developer Console integration, or without developer mode)?
 
