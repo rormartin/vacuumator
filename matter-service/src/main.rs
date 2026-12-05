@@ -3,6 +3,7 @@ use std::env;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use log::info;
@@ -161,21 +162,23 @@ fn main() -> Result<(), Error> {
     write_matter_status(&store_dir, &comm_data);
     let kv = stack.kv(store);
 
+    let syncing = Arc::new(AtomicBool::new(false));
     let run_mode = ModeHandler::new(
         Dataver::new_rand(&mut rand),
         VENDOR_KEYS_START + 0x10,
-        RvcRunModeLogic::new(Arc::clone(&robot)),
+        RvcRunModeLogic::new(Arc::clone(&robot), Arc::clone(&syncing)),
     );
     let clean_mode = ModeHandler::new(
         Dataver::new_rand(&mut rand),
         VENDOR_KEYS_START + 0x11,
-        RvcCleanModeLogic::new(Arc::clone(&robot)),
+        RvcCleanModeLogic::new(Arc::clone(&robot), Arc::clone(&syncing)),
     );
     let op_state = RvcOpStateHandler::new(
         Dataver::new_rand(&mut rand),
         Arc::clone(&robot),
         &run_mode,
         &clean_mode,
+        Arc::clone(&syncing),
     );
 
     let handler = EmptyHandler

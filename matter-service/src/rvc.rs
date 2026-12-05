@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use log::{info, warn};
@@ -14,10 +15,7 @@ use rs_matter::dm::clusters::mode::rvc_run_mode::ModeTag as RunTag;
 use rs_matter::dm::clusters::mode::{
     rvc_clean_mode, rvc_run_mode, Mode, ModeChangeError, ModeHandler, ModeHooks, ModeId, ModeTag,
 };
-use rs_matter::dm::{
-    ArrayAttributeRead, AttrChangeNotifier, Cluster, Dataver, HandlerContext, InvokeContext,
-    ReadContext,
-};
+use rs_matter::dm::{ArrayAttributeRead, Cluster, Dataver, HandlerContext, InvokeContext, ReadContext};
 use rs_matter::error::{Error, ErrorCode};
 use rs_matter::tlv::{
     Nullable, NullableBuilder, TLVBuilderParent, Utf8StrArrayBuilder, Utf8StrBuilder,
@@ -105,13 +103,14 @@ pub fn map_clean_mode_to_fan(mode: ModeId) -> Option<FanSpeed> {
 
 pub fn map_status_to_op_state(status: &RobotStatus) -> OperationalStateEnum {
     match status.state {
-        RobotState::Docked | RobotState::Idle => {
-            if status.battery < 100 && status.state == RobotState::Docked {
+        RobotState::Docked => {
+            if status.battery < 100 {
                 OperationalStateEnum::Charging
             } else {
                 OperationalStateEnum::Docked
             }
         }
+        RobotState::Idle => OperationalStateEnum::Stopped,
         RobotState::Cleaning
         | RobotState::SpotCleaning
         | RobotState::ZoneCleaning
@@ -128,11 +127,12 @@ pub fn map_status_to_op_state(status: &RobotStatus) -> OperationalStateEnum {
 /// `RvcRunMode` (`0x0054`) hooks forwarding Idle / Cleaning transitions to `RobotController`.
 pub struct RvcRunModeLogic {
     robot: Arc<dyn RobotController>,
+    syncing: Arc<AtomicBool>,
 }
 
 impl RvcRunModeLogic {
-    pub fn new(robot: Arc<dyn RobotController>) -> Self {
-        Self { robot }
+    pub fn new(robot: Arc<dyn RobotController>, syncing: Arc<AtomicBool>) -> Self {
+        Self { robot, syncing }
     }
 }
 
@@ -146,6 +146,9 @@ impl ModeHooks for RvcRunModeLogic {
     }
 
     fn change_to_mode(&self, mode: ModeId) -> Result<(), ModeChangeError> {
+        if self.syncing.load(Ordering::SeqCst) {
+            return Ok(());
+        }
         info!("[matter] RvcRunMode -> {}", mode);
         let res = match mode {
             RUN_MODE_CLEANING => self.robot.start(),
@@ -163,11 +166,12 @@ impl ModeHooks for RvcRunModeLogic {
 /// `RvcCleanMode` (`0x0055`) hooks forwarding fan preset transitions to `RobotController`.
 pub struct RvcCleanModeLogic {
     robot: Arc<dyn RobotController>,
+    syncing: Arc<AtomicBool>,
 }
 
 impl RvcCleanModeLogic {
-    pub fn new(robot: Arc<dyn RobotController>) -> Self {
-        Self { robot }
+    pub fn new(robot: Arc<dyn RobotController>, syncing: Arc<AtomicBool>) -> Self {
+        Self { robot, syncing }
     }
 }
 
@@ -181,6 +185,9 @@ impl ModeHooks for RvcCleanModeLogic {
     }
 
     fn change_to_mode(&self, mode: ModeId) -> Result<(), ModeChangeError> {
+        if self.syncing.load(Ordering::SeqCst) {
+            return Ok(());
+        }
         let Some(fan) = map_clean_mode_to_fan(mode) else {
             return Err(ModeChangeError::generic("unsupported clean mode"));
         };
@@ -213,6 +220,7 @@ pub struct RvcOpStateHandler<'a> {
     robot: Arc<dyn RobotController>,
     run_mode: &'a ModeHandler<RvcRunModeLogic>,
     clean_mode: &'a ModeHandler<RvcCleanModeLogic>,
+    syncing: Arc<AtomicBool>,
     cached: Mutex<Option<RobotStatus>>,
 }
 
@@ -222,6 +230,7 @@ impl<'a> RvcOpStateHandler<'a> {
         robot: Arc<dyn RobotController>,
         run_mode: &'a ModeHandler<RvcRunModeLogic>,
         clean_mode: &'a ModeHandler<RvcCleanModeLogic>,
+        syncing: Arc<AtomicBool>,
     ) -> Self {
         let initial = robot.status().ok();
         Self {
@@ -229,6 +238,7 @@ impl<'a> RvcOpStateHandler<'a> {
             robot,
             run_mode,
             clean_mode,
+            syncing,
             cached: Mutex::new(initial),
         }
     }
@@ -301,11 +311,15 @@ impl ClusterHandler for RvcOpStateHandler<'_> {
                     if last_run != Some(run_m) {
                         info!("[matter] state sync: RvcRunMode -> {}", run_m);
                         last_run = Some(run_m);
+                        self.syncing.store(true, Ordering::SeqCst);
                         let _ = self.run_mode.apply_mode(run_m, RVC_ENDPOINT_ID, &ctx);
+                        self.syncing.store(false, Ordering::SeqCst);
                     }
                     if last_clean != Some(clean_m) {
                         last_clean = Some(clean_m);
+                        self.syncing.store(true, Ordering::SeqCst);
                         let _ = self.clean_mode.apply_mode(clean_m, RVC_ENDPOINT_ID, &ctx);
+                        self.syncing.store(false, Ordering::SeqCst);
                     }
                 }
                 embassy_time::Timer::after(embassy_time::Duration::from_secs(2)).await;
