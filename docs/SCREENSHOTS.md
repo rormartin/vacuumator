@@ -35,7 +35,7 @@ These screenshots show the embedded Vacuumator Web UI at a phone viewport (`390x
 | :---: |
 | ![Settings & Matter](images/mobile-settings.png) |
 
-- **Settings & Info**: Matter 1.6 (Google Home) status, autostart toggle, live SVG QR code and manual pairing code, Carpet Mode, Do Not Disturb, Speaker Volume, Voice Pack catalog & offline `.pkg` upload, Wi-Fi status & 2.4 GHz scan, Clean Stats, Robot Clock, Version, and Reboot.
+- **Settings & Info**: Matter 1.6 (Google Home) status, autostart toggle, live SVG QR code and manual pairing code, Carpet Mode, Do Not Disturb, Speaker Volume, Voice Pack catalog & offline `.pkg` upload, Wi-Fi status & 2.4 GHz scan, Software Updates (online check + offline `.tar.gz` upload), Clean Stats, Robot Clock, Version, and Reboot.
 
 ## Related Documentation
 

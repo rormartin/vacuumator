@@ -5,7 +5,7 @@ Vacuumator is a local, cloud-free Rust control stack for the rooted Xiaomi Mi Ro
 ## Features
 
 - **Zero cloud access**: Local MiIO Dummycloud (`UDP :8053`, `TCP :8053`) and FDS map receiver (`TCP :8079`) replace the Xiaomi cloud.
-- **Embedded Web UI**: Mobile-responsive UI on port `80` with live `RRMap` canvas (zoom, pan, 90° rotate, loading indicator, auto-refresh), Spot & Zoned Clean, Go-To, Manual D-pad, Scheduled Runs, Cleaning History, Consumables, Voice Pack manager, Wi-Fi status & 2.4 GHz scan, Settings, and Reboot.
+- **Embedded Web UI**: Mobile-responsive UI on port `80` with live `RRMap` canvas (zoom, pan, 90° rotate, loading indicator, auto-refresh), Spot & Zoned Clean, Go-To, Manual D-pad, Scheduled Runs, Cleaning History, Consumables, Voice Pack manager, Wi-Fi status & 2.4 GHz scan, in-app Software Updates, Settings, and Reboot.
 - **Native Matter 1.6 RVC (`0x0074`)**: Direct local Google Home control with live status sync, Xiaomi fan speed names (`Quiet`, `Balanced`, `Turbo`, `Max`), QR pairing in the Web UI, and autostart on boot.
 - **Low memory footprint**: ~1.8 MB combined RSS (~430 KB for `vacuumator` + ~1.4 MB for `matter-service`), compared to ~58 MB RSS for Valetudo.
 
@@ -70,7 +70,7 @@ Direct pushes to `master` are blocked by branch protection. Submit all changes t
    (cd matter-service && cargo check)
    ```
 3. **Open a Pull Request** targeting `master`. The [CI workflow](.github/workflows/ci.yml) runs `test-and-lint` (unit tests, `matter-service` check, script syntax, and Markdown links) and `build-armv7` (static ARMv7 musl builds). Both checks must pass and your branch must be up to date with `master` before merging.
-4. **Automated Releases**: Every merge into `master` triggers the [Release workflow](.github/workflows/release.yml). It runs tests, cross-compiles `vacuumator-armv7-musl` and `matter-service-armv7-musl`, generates `SHA256SUMS.txt`, and publishes a GitHub Release:
+4. **Automated Releases**: Every merge into `master` triggers the [Release workflow](.github/workflows/release.yml). It runs tests, cross-compiles `vacuumator-armv7-musl` and `matter-service-armv7-musl`, generates `SHA256SUMS.txt` and an all-in-one `vacuumator-vX.Y.Z-armv7.tar.gz` bundle for in-app updates, and publishes a GitHub Release:
    - Bump `version` in [vacuumator/Cargo.toml](vacuumator/Cargo.toml) before merging to publish a specific minor or major version (for example, `v0.2.0`).
    - Otherwise, the workflow auto-increments the patch version from the latest `vX.Y.Z` tag (for example, `v0.1.0` -> `v0.1.1`).
 

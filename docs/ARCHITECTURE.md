@@ -6,7 +6,7 @@ This document describes the on-device architecture of Vacuumator on the Xiaomi M
 
 Vacuumator replaces Node.js Valetudo with **two small, statically linked ARMv7 musl Rust binaries** supervised by Upstart ([vacuumator.conf](../scripts/vacuumator.conf)):
 
-1. **`/usr/local/bin/vacuumator`** (~715 KB, ~430 KB RSS): Runs the MiIO Dummycloud, local FDS map receiver, local MiIO RPC client, HTTP API, embedded Web UI, and `matter-service` process supervisor.
+1. **`/usr/local/bin/vacuumator`** (~1.7 MB, ~540 KB RSS): Runs the MiIO Dummycloud, local FDS map receiver, local MiIO RPC client, HTTP API, embedded Web UI, pure-Rust TLS self-updater, and `matter-service` process supervisor.
 2. **`/usr/local/bin/matter-service`** (~2.2 MB, ~1.4 MB RSS): Runs the Matter 1.6 Robot Vacuum Cleaner (`0x0074`) endpoint using `rs-matter` and controls the robot over local MiIO UDP.
 
 Combined memory use is **~1.8 MB RSS** (~256 MB RAM free on the robot), compared to **~58 MB RSS** under Node.js Valetudo.
@@ -47,7 +47,7 @@ Combined memory use is **~1.8 MB RSS** (~256 MB RAM free on the robot), compared
   - Live `RRMap` canvas with zoom, pan, 90° rotation, initial loading spinner, and 5-second auto-refresh while running.
   - Controls: Start, Spot (`app_spot`), Pause, Stop, Home, Locate, Fan Speed, Go-To point, and Zoned Clean.
   - Manual press-and-hold D-pad remote control.
-  - Scheduled Runs (with robot clock), Cleaning History (`get_clean_summary` / `get_clean_record`), Consumables (with reset), Voice Pack management (`get_current_sound` / `dnld_install_sound` + offline `.pkg` upload), Carpet Mode, DND, Speaker Volume, Wi-Fi status & 2.4 GHz scan (`wpa_cli`) + config (`miIO.config_router`), Clean Stats, System Info (clock, version, reboot), and Matter controls.
+  - Scheduled Runs (with robot clock), Cleaning History (`get_clean_summary` / `get_clean_record`), Consumables (with reset), Voice Pack management (`get_current_sound` / `dnld_install_sound` + offline `.pkg` upload), Carpet Mode, DND, Speaker Volume, Wi-Fi status & 2.4 GHz scan (`wpa_cli`) + config (`miIO.config_router`), Software Updates (one-click pure-Rust TLS + offline `.tar.gz` upload with SHA-256 and ARMv7 ELF checks), Clean Stats, System Info (clock, version, reboot), and Matter controls.
 
 ### 4. Upstart Supervision (`scripts/vacuumator.conf`)
 - Starts on `started network-interface INTERFACE=wlan0` and stops on `runlevel [06]`.

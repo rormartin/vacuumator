@@ -437,6 +437,29 @@
     </div>
 
     <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:0.6rem;">
+        <h2 style="margin:0;">Software Updates</h2>
+        <button class="btn" onclick="checkForUpdates()">Check for Updates</button>
+      </div>
+      <div class="grid2" style="margin-bottom:0.6rem;">
+        <div><div class="stat-lbl">Installed</div><div class="stat-val" id="upd-cur">—</div></div>
+        <div><div class="stat-lbl">Latest Release</div><div class="stat-val" id="upd-latest">—</div></div>
+      </div>
+      <div id="upd-status" class="stat-lbl" style="margin-bottom:0.65rem;">Tap Check for Updates to query GitHub Releases.</div>
+      <div id="upd-actions" class="row" style="display:none;margin-bottom:0.7rem;">
+        <button class="btn primary" id="upd-install-btn" onclick="installOnlineUpdate()">Update Now</button>
+        <a id="upd-dl-link" href="https://github.com/rormartin/vacuumator/releases/latest" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;font-size:0.9rem;text-decoration:none;">Download .tar.gz ↗</a>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:0.65rem;">
+        <div class="stat-lbl" style="margin-bottom:0.4rem;">Offline update (upload <code>vacuumator-vX.Y.Z-armv7.tar.gz</code>):</div>
+        <div class="row">
+          <input type="file" id="upd-file" accept=".tar.gz,.tgz" style="flex:1;min-width:180px;">
+          <button class="btn" onclick="uploadOfflineUpdate()">Upload &amp; Install</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
       <h2>Total Statistics &amp; System Info</h2>
       <div class="grid3" style="margin-bottom:0.6rem;">
         <div><div class="stat-lbl">Total Area</div><div class="stat-val" id="st-area">—</div></div>
@@ -1285,6 +1308,91 @@ async function loadSysinfo() {
   if ($('sys-clock')) $('sys-clock').textContent = s.clock || '—';
   if ($('sched-clock')) $('sched-clock').textContent = s.clock || '—';
   if ($('sys-ver')) $('sys-ver').textContent = s.version || '—';
+  if ($('upd-cur')) $('upd-cur').textContent = s.version || '—';
+}
+async function checkForUpdates() {
+  $('upd-status').textContent = 'Checking GitHub Releases...';
+  $('upd-actions').style.display = 'none';
+  const cur = $('upd-cur').textContent || '';
+  let info = null;
+  let robotOnline = true;
+  try {
+    const r = await apiJson('/api/update/check');
+    if (!r.error && r.latest) info = r;
+    else robotOnline = false;
+  } catch (_) { robotOnline = false; }
+
+  if (!info) {
+    // Fallback: query GitHub directly from browser if robot has no internet access.
+    try {
+      const resp = await fetch('https://api.github.com/repos/rormartin/vacuumator/releases/latest');
+      if (resp.ok) {
+        const g = await resp.json();
+        const bundle = (g.assets || []).find(a => a.name && a.name.endsWith('-armv7.tar.gz'));
+        info = {
+          current: cur,
+          latest: g.tag_name,
+          update_available: cur !== g.tag_name,
+          release_url: g.html_url,
+          bundle_url: bundle ? bundle.browser_download_url : g.html_url,
+        };
+      }
+    } catch (_) {}
+  }
+
+  if (!info) {
+    $('upd-status').textContent = 'Could not reach GitHub Releases. Use offline .tar.gz upload below.';
+    return;
+  }
+  $('upd-latest').textContent = info.latest;
+  $('upd-dl-link').href = info.bundle_url || info.release_url;
+  if (info.update_available) {
+    $('upd-status').textContent = robotOnline
+      ? ('Update available: ' + info.latest + '. Tap Update Now or upload the .tar.gz bundle.')
+      : ('Update available: ' + info.latest + ' (robot offline — download .tar.gz and upload below).');
+    $('upd-install-btn').style.display = robotOnline ? 'inline-block' : 'none';
+    $('upd-actions').style.display = 'flex';
+  } else {
+    $('upd-status').textContent = 'Up to date (' + info.latest + ').';
+  }
+}
+async function installOnlineUpdate() {
+  if (!confirm('Download, verify SHA-256, and install the latest release now?')) return;
+  $('upd-status').textContent = 'Downloading and verifying release on robot...';
+  try {
+    const d = await apiJson('/api/update/install', 'POST');
+    if (d.error) {
+      $('upd-status').textContent = 'Update failed: ' + d.error;
+      toast('Update failed');
+      return;
+    }
+    $('upd-status').textContent = (d.message || 'Update installed') + ' Reloading in 5s...';
+    toast('Update installed');
+    setTimeout(() => location.reload(), 5000);
+  } catch (e) {
+    $('upd-status').textContent = 'Update failed: ' + e;
+  }
+}
+async function uploadOfflineUpdate() {
+  const file = $('upd-file').files[0];
+  if (!file) { toast('Select a .tar.gz update bundle first'); return; }
+  if (!confirm('Verify SHA-256 and install ' + file.name + '?')) return;
+  $('upd-status').textContent = 'Uploading and verifying archive...';
+  try {
+    const buf = await file.arrayBuffer();
+    const r = await fetch('/api/update/upload', { method: 'POST', body: buf });
+    const d = await r.json();
+    if (d.error) {
+      $('upd-status').textContent = 'Update failed: ' + d.error;
+      toast('Update failed');
+      return;
+    }
+    $('upd-status').textContent = (d.message || 'Update installed') + ' Reloading in 5s...';
+    toast('Update installed');
+    setTimeout(() => location.reload(), 5000);
+  } catch (e) {
+    $('upd-status').textContent = 'Upload failed: ' + e;
+  }
 }
 async function rebootRobot() {
   if (!confirm('Reboot the robot now?')) return;

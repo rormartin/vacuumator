@@ -6,7 +6,7 @@ This document describes the full process to replace Valetudo with Vacuumator on 
 
 | Item | Action | Reason |
 | :--- | :--- | :--- |
-| `/usr/local/bin/valetudo` | Remove | Replaced by `/usr/local/bin/vacuumator` (~715 KB) and `/usr/local/bin/matter-service` (~2.2 MB). |
+| `/usr/local/bin/valetudo` | Remove | Replaced by `/usr/local/bin/vacuumator` (~1.7 MB) and `/usr/local/bin/matter-service` (~2.2 MB). |
 | `/etc/init/valetudo.conf` | Remove | Replaced by `/etc/init/vacuumator.conf`. |
 | `/mnt/data/valetudo*` | Remove | Old Valetudo configuration and temporary backups are not needed. |
 | `/var/log/upstart/valetudo*`, `/tmp/valetudo*` | Remove | Remove legacy Valetudo logs. |
@@ -27,11 +27,15 @@ This document describes the full process to replace Valetudo with Vacuumator on 
 
 ## Deploying Prebuilt Release Artifacts (No Rust Required)
 
-Every release on [GitHub Releases](https://github.com/rormartin/vacuumator/releases) publishes four files:
+Every release on [GitHub Releases](https://github.com/rormartin/vacuumator/releases) publishes:
+- `vacuumator-vX.Y.Z-armv7.tar.gz` (all-in-one bundle for in-app updates)
 - `vacuumator-armv7-musl`
 - `matter-service-armv7-musl`
 - `vacuumator.conf`
 - `SHA256SUMS.txt`
+
+> [!TIP]
+> Once Vacuumator is installed, you can update future releases directly from the Web UI (**Settings & Info → Software Updates**) using either one-click **Update Now** or offline `.tar.gz` upload. Both methods verify `SHA256SUMS.txt` and ARMv7 ELF headers before replacing binaries.
 
 1. Download the latest release assets into a local folder and verify their SHA-256 checksums:
    ```bash

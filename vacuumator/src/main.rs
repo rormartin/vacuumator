@@ -1,5 +1,6 @@
 mod http;
 mod mock;
+mod updater;
 
 use http::{maybe_autostart_matter, serve_http, spawn_fds_receiver, HttpContext};
 use miio_v1::{
