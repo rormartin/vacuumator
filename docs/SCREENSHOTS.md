@@ -9,7 +9,7 @@ These screenshots show the embedded Vacuumator Web UI at a phone viewport (`390x
 | ![Map & Control](images/mobile-map.png) | ![Navigation Drawer](images/mobile-menu.png) |
 
 - **Map & Control**: Live `RRMap` canvas with View / Go-To / Zone modes, initial loading indicator, automatic 5-second refresh while active, Start / Pause / Stop / Home / Locate buttons, and Xiaomi fan speed presets (**Whisper**, **Quiet**, **Balanced**, **Turbo**, **Max**).
-- **Navigation Drawer**: Mobile `☰` slide-out menu switching cleanly between all five sections.
+- **Navigation Drawer**: Mobile `☰` slide-out menu switching cleanly between all six sections.
 
 ## Manual Control and Scheduled Runs
 
@@ -20,13 +20,21 @@ These screenshots show the embedded Vacuumator Web UI at a phone viewport (`390x
 - **Manual Control**: Press-and-hold D-pad remote control with pointer capture and ±0.29 m/s velocity clamping for Xiaomi V1.
 - **Scheduled Runs**: Create, toggle, and delete weekly cleaning schedules directly on the robot.
 
-## Consumables and Settings & Matter
+## Cleaning History and Consumables
 
-| Consumables | Settings & Matter (Google Home) |
+| Cleaning History | Consumables |
 | :---: | :---: |
-| ![Consumables](images/mobile-consumables.png) | ![Settings & Matter](images/mobile-settings.png) |
+| ![Cleaning History](images/mobile-history.png) | ![Consumables](images/mobile-consumables.png) |
 
+- **Cleaning History**: Lifetime cleaning totals plus recent sessions showing type (**Full Clean**, **Zone Clean**, **Spot Clean**, **Room Clean**), trigger (**App**, **Button**, **Schedule**), date/time, area, duration, and completion status.
 - **Consumables**: Remaining life bars for Main Brush, Side Brush, Filter, and Sensors with one-tap reset.
+
+## Settings & Matter (Google Home)
+
+| Settings & Matter (Google Home) |
+| :---: |
+| ![Settings & Matter](images/mobile-settings.png) |
+
 - **Settings & Info**: Matter 1.6 (Google Home) status, autostart toggle, live SVG QR code and manual pairing code, Carpet Mode, Do Not Disturb, Speaker Volume, 2.4 GHz Wi-Fi configuration, Clean Stats, and System Info.
 
 ## Related Documentation

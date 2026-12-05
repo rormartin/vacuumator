@@ -47,7 +47,7 @@ Combined memory use is **~1.8 MB RSS** (~256 MB RAM free on the robot), compared
   - Live `RRMap` canvas with initial loading spinner and 5-second auto-refresh while running.
   - Controls: Start, Pause, Stop, Home, Locate, Fan Speed, Go-To point, and Zoned Clean.
   - Manual press-and-hold D-pad remote control.
-  - Scheduled Runs, Consumables (with reset), Carpet Mode, DND, Speaker Volume, Clean Stats, System Info, 2.4 GHz Wi-Fi configuration (`miIO.config_router`), and Matter controls.
+  - Scheduled Runs, Cleaning History (`get_clean_summary` / `get_clean_record`), Consumables (with reset), Carpet Mode, DND, Speaker Volume, Clean Stats, System Info, 2.4 GHz Wi-Fi configuration (`miIO.config_router`), and Matter controls.
 
 ### 4. Upstart Supervision (`scripts/vacuumator.conf`)
 - Starts on `started network-interface INTERFACE=wlan0` and stops on `runlevel [06]`.

@@ -1,7 +1,8 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use miio_v1::{
-    mm_to_px, CarpetMode, CleanSummary, ConsumableKind, Consumables, DndConfig, FanSpeed, MapData,
-    PointPx, RobotController, RobotPosePx, RobotState, RobotStatus, TimerEntry, ZoneRect,
+    mm_to_px, CarpetMode, CleanRecord, CleanSummary, ConsumableKind, Consumables, DndConfig,
+    FanSpeed, MapData, PointPx, RobotController, RobotPosePx, RobotState, RobotStatus, TimerEntry,
+    ZoneRect,
 };
 use std::sync::{Arc, Mutex};
 
@@ -374,7 +375,57 @@ impl RobotController for MockRobot {
             total_time_sec: 187200,
             total_area_cm2: 31_400_000,
             total_count: 142,
+            records: vec![1764940800, 1764854400, 1764768000, 1764681600],
         })
+    }
+
+    fn clean_history(&self) -> Result<Vec<CleanRecord>, String> {
+        Ok(vec![
+            CleanRecord {
+                id: 1764940800,
+                start_ts: 1764940800,
+                end_ts: 1764942780,
+                duration_sec: 1980,
+                area_cm2: 412_000,
+                error_code: 0,
+                complete: true,
+                start_type: "schedule".to_string(),
+                clean_type: "full".to_string(),
+            },
+            CleanRecord {
+                id: 1764854400,
+                start_ts: 1764854400,
+                end_ts: 1764855120,
+                duration_sec: 720,
+                area_cm2: 148_000,
+                error_code: 0,
+                complete: true,
+                start_type: "app".to_string(),
+                clean_type: "zone".to_string(),
+            },
+            CleanRecord {
+                id: 1764768000,
+                start_ts: 1764768000,
+                end_ts: 1764768240,
+                duration_sec: 240,
+                area_cm2: 24_000,
+                error_code: 0,
+                complete: true,
+                start_type: "button".to_string(),
+                clean_type: "spot".to_string(),
+            },
+            CleanRecord {
+                id: 1764681600,
+                start_ts: 1764681600,
+                end_ts: 1764682500,
+                duration_sec: 900,
+                area_cm2: 195_000,
+                error_code: 0,
+                complete: false,
+                start_type: "app".to_string(),
+                clean_type: "full".to_string(),
+            },
+        ])
     }
 
     fn set_wifi(&self, ssid: &str, password: &str) -> Result<(), String> {

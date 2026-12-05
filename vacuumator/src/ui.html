@@ -171,6 +171,7 @@
     <button class="active" data-tab="map" data-title="Map &amp; Control">Map &amp; Control</button>
     <button data-tab="manual" data-title="Manual Control">Manual Control</button>
     <button data-tab="schedules" data-title="Scheduled Runs">Scheduled Runs</button>
+    <button data-tab="history" data-title="Cleaning History">Cleaning History</button>
     <button data-tab="consumables" data-title="Consumables">Consumables</button>
     <button data-tab="settings" data-title="Settings &amp; Info">Settings &amp; Info</button>
   </nav>
@@ -181,6 +182,7 @@
     <button class="active" data-tab="map" data-title="Map &amp; Control">Map</button>
     <button data-tab="manual" data-title="Manual Control">Manual</button>
     <button data-tab="schedules" data-title="Scheduled Runs">Schedules</button>
+    <button data-tab="history" data-title="Cleaning History">History</button>
     <button data-tab="consumables" data-title="Consumables">Consumables</button>
     <button data-tab="settings" data-title="Settings &amp; Info">Settings</button>
   </nav>
@@ -284,6 +286,22 @@
         <button class="btn primary" onclick="addTimer()">Add Schedule</button>
         <span class="stat-lbl">Leave all days unchecked for every day.</span>
       </div>
+    </div>
+  </section>
+
+  <!-- HISTORY SECTION -->
+  <section id="tab-history" class="tab">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:0.65rem;">
+        <h2 style="margin:0;">Cleaning History</h2>
+        <button class="btn" onclick="loadHistory()">Refresh</button>
+      </div>
+      <div class="grid3" style="margin-bottom:0.75rem;padding-bottom:0.75rem;border-bottom:1px solid var(--border);">
+        <div><div class="stat-lbl">Total Area</div><div class="stat-val" id="h-area">—</div></div>
+        <div><div class="stat-lbl">Total Time</div><div class="stat-val" id="h-time">—</div></div>
+        <div><div class="stat-lbl">Total Runs</div><div class="stat-val" id="h-count">—</div></div>
+      </div>
+      <div id="history-list" class="stat-lbl">Loading...</div>
     </div>
   </section>
 
@@ -426,6 +444,7 @@ function selectSection(tabName, title) {
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (tabName === 'map') drawMap();
   if (tabName === 'schedules') loadTimers();
+  if (tabName === 'history') loadHistory();
   if (tabName === 'consumables') loadConsumables();
   if (tabName === 'settings') { loadMatter(); loadSettings(); loadStats(); loadSysinfo(); }
 }
@@ -783,6 +802,81 @@ async function toggleTimer(id, enabled) {
 async function deleteTimer(id) {
   await postCmd('/api/timers/delete', { id });
   await loadTimers();
+}
+
+// Cleaning History
+const CLEAN_TYPE_LABELS = { full: 'Full Clean', zone: 'Zone Clean', segment: 'Room Clean', spot: 'Spot Clean' };
+const START_TYPE_LABELS = { app: 'App', button: 'Button', schedule: 'Schedule' };
+async function loadHistory() {
+  const el = $('history-list');
+  el.textContent = 'Loading...';
+  try {
+    const [sum, list] = await Promise.all([apiJson('/api/stats'), apiJson('/api/history')]);
+    if (!sum.error) {
+      $('h-area').textContent = Math.round(sum.total_area_cm2 / 10000) + ' m²';
+      $('h-time').textContent = Math.round(sum.total_time_sec / 3600) + ' h';
+      $('h-count').textContent = sum.total_count;
+    }
+    el.textContent = '';
+    if (list.error) {
+      const d = document.createElement('div');
+      d.className = 'stat-lbl';
+      d.textContent = String(list.error);
+      el.appendChild(d);
+      return;
+    }
+    if (!list.length) {
+      const d = document.createElement('div');
+      d.className = 'stat-lbl';
+      d.textContent = 'No cleaning sessions recorded yet.';
+      el.appendChild(d);
+      return;
+    }
+    list.forEach(r => {
+      const item = document.createElement('div');
+      item.className = 'timer-item';
+
+      const left = document.createElement('div');
+      const title = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = CLEAN_TYPE_LABELS[r.clean_type] || 'Clean';
+      title.appendChild(strong);
+      if (START_TYPE_LABELS[r.start_type]) {
+        const src = document.createElement('span');
+        src.className = 'stat-lbl';
+        src.textContent = ' · ' + START_TYPE_LABELS[r.start_type];
+        title.appendChild(src);
+      }
+      const meta = document.createElement('div');
+      meta.className = 'stat-lbl';
+      const dt = new Date(r.start_ts * 1000);
+      const area = (r.area_cm2 / 10000).toFixed(1) + ' m²';
+      const mins = Math.max(1, Math.round(r.duration_sec / 60)) + ' min';
+      meta.textContent = dt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + ' · ' + area + ' · ' + mins;
+      left.appendChild(title);
+      left.appendChild(meta);
+
+      const pill = document.createElement('span');
+      pill.className = 'pill';
+      if (r.error_code) {
+        pill.textContent = 'Err ' + r.error_code;
+        pill.style.borderColor = 'var(--err)';
+        pill.style.color = 'var(--err)';
+      } else if (r.complete) {
+        pill.textContent = 'Completed';
+        pill.style.borderColor = 'var(--ok)';
+        pill.style.color = 'var(--ok)';
+      } else {
+        pill.textContent = 'Stopped';
+      }
+
+      item.appendChild(left);
+      item.appendChild(pill);
+      el.appendChild(item);
+    });
+  } catch (e) {
+    el.textContent = 'Failed to load history.';
+  }
 }
 
 // Consumables
