@@ -6,22 +6,22 @@ This document describes the full process to replace Valetudo with Vacuumator on 
 
 | Item | Action | Reason |
 | :--- | :--- | :--- |
-| `/usr/local/bin/valetudo` | Remove | Replaced by `/usr/local/bin/vacuumator` (711 KB) and `/usr/local/bin/matter-service` (2.2 MB). |
+| `/usr/local/bin/valetudo` | Remove | Replaced by `/usr/local/bin/vacuumator` (~715 KB) and `/usr/local/bin/matter-service` (~2.2 MB). |
 | `/etc/init/valetudo.conf` | Remove | Replaced by `/etc/init/vacuumator.conf`. |
 | `/mnt/data/valetudo*` | Remove | Old Valetudo configuration and temporary backups are not needed. |
 | `/var/log/upstart/valetudo*`, `/tmp/valetudo*` | Remove | Remove legacy Valetudo logs. |
 | `/etc/hosts` | Keep rules, rename header | Keep all Xiaomi/Roborock cloud-blocking entries; rename `### VALETUDO HOSTS` to `### VACUUMATOR CLOUD BLOCK HOSTS`. |
-| `/etc/rc.local` | Keep rules, rename header | Keep all `iptables`/`ip6tables` DNAT rules for `127.0.0.1:8053`; rename `### VALETUDO RC.LOCAL` to `### VACUUMATOR RC.LOCAL`. |
+| `/etc/rc.local` | Keep rules, rename header | Keep all `iptables`/`ip6tables` DNAT and REJECT rules for `127.0.0.1:8053`; rename `### VALETUDO RC.LOCAL` to `### VACUUMATOR RC.LOCAL`. |
 | `/etc/motd` | Rename line | Replace the Dustfab Valetudo URL line with `Vacuumator (local cloud-free firmware)`. |
 
 > [!CAUTION]
-> Do not delete the host entries in `/etc/hosts` or the `iptables` rules in `/etc/rc.local`. Vacuumator uses those local DNAT rules on `127.0.0.1:8053` to block Xiaomi cloud access and keep `miio_client` stable.
+> Do not delete the host entries in `/etc/hosts` or the `iptables`/`ip6tables` rules in `/etc/rc.local`. Vacuumator uses those local DNAT rules on `127.0.0.1:8053` to block Xiaomi cloud access and keep `miio_client` stable.
 
 ## Prerequisites
 
 1. A rooted Xiaomi Mi Robot Vacuum Gen1 with SSH root access.
 2. Your SSH private key (for example, `backups/ssh/dustfab-vacuumator.key`).
-3. Rust with the `armv7-unknown-linux-musleabihf` target installed on your workstation.
+3. Rust with the `armv7-unknown-linux-musleabihf` target installed on your workstation (see [Development Guide](DEVELOPMENT.md)).
 
 ## Automated Migration (Recommended)
 
@@ -40,7 +40,7 @@ Use [replace-valetudo.sh](../scripts/replace-valetudo.sh) to build, back up, dep
      --enable-matter-autostart
    ```
 
-The script automatically saves a local backup of any existing Valetudo files under `backups/valetudo-backup-<timestamp>/` before it removes them from the robot.
+The script saves a local backup of any existing Valetudo and system files under `backups/valetudo-backup-<timestamp>/` before it removes them from the robot.
 
 ## Manual Migration Procedure
 
@@ -51,24 +51,24 @@ Use these steps if you want to run the migration manually.
    cargo build --release --target armv7-unknown-linux-musleabihf -p vacuumator
    (cd matter-service && cargo build --release --target armv7-unknown-linux-musleabihf)
    ```
-2. Back up Valetudo files from the robot to your workstation:
+2. Back up Valetudo and system files from the robot to your workstation:
    ```bash
    mkdir -p backups/valetudo-manual
    SSH="ssh -i backups/ssh/dustfab-vacuumator.key -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROBOT_IP>"
-   $SSH "cat /usr/local/bin/valetudo" > backups/valetudo-manual/valetudo
-   $SSH "cat /etc/init/valetudo.conf" > backups/valetudo-manual/valetudo.conf
-   $SSH "cat /mnt/data/valetudo_config.json" > backups/valetudo-manual/valetudo_config.json
+   for f in /usr/local/bin/valetudo /etc/init/valetudo.conf /mnt/data/valetudo_config.json /etc/hosts /etc/rc.local /etc/motd; do
+     $SSH "test -f '$f' && cat '$f'" > "backups/valetudo-manual/$(basename "$f")" || true
+   done
    ```
-3. Stop Valetudo on the robot:
+3. Stop existing services on the robot:
    ```bash
-   $SSH "stop valetudo || true; killall valetudo || true"
+   $SSH "stop valetudo || true; stop vacuumator || true; killall valetudo matter-service vacuumator || true"
    ```
 4. Upload the new binaries and [vacuumator.conf](../scripts/vacuumator.conf):
    ```bash
    $SSH "cat > /usr/local/bin/vacuumator && chmod 0755 /usr/local/bin/vacuumator" < target/armv7-unknown-linux-musleabihf/release/vacuumator
    $SSH "cat > /usr/local/bin/matter-service && chmod 0755 /usr/local/bin/matter-service" < matter-service/target/armv7-unknown-linux-musleabihf/release/matter-service
    $SSH "cat > /etc/init/vacuumator.conf && chmod 0644 /etc/init/vacuumator.conf" < scripts/vacuumator.conf
-   $SSH "mkdir -p /mnt/data/vacuumator-matter"
+   $SSH "mkdir -p /mnt/data/vacuumator-matter && touch /mnt/data/vacuumator-matter/autostart"
    ```
 5. Remove all Valetudo files and rename legacy comment headers on the robot:
    ```bash
@@ -90,23 +90,37 @@ Run [verify-clean-robot.sh](../scripts/verify-clean-robot.sh) at any time to con
 scripts/verify-clean-robot.sh --host <ROBOT_IP> --key backups/ssh/dustfab-vacuumator.key
 ```
 
-The audit confirms six checks:
+The audit confirms:
 1. Zero files matching `*valetudo*` exist in `/etc`, `/usr/local`, `/mnt/data`, `/opt`, `/root`, `/var`, or `/tmp`.
 2. Zero references to `valetudo` exist in `/etc/`.
 3. Zero `valetudo` processes run.
 4. Upstart reports `vacuumator start/running`.
 5. `http://127.0.0.1/api/status` responds on the robot.
 6. Local `iptables` NAT rules for `127.0.0.1:8053` remain active.
+7. When `/mnt/data/vacuumator-matter/autostart` exists, `matter-service` runs cleanly (not zombie `Z`) and prints a memory summary.
+
+After verification, open `http://<ROBOT_IP>` and follow the [Matter 1.6 & Google Home Guide](MATTER.md) to pair with Google Home.
 
 ## Rollback to Valetudo
 
 To restore Valetudo from a local backup directory (for example, `backups/valetudo-backup-<timestamp>`):
 
 ```bash
+BACKUP="backups/valetudo-backup-<timestamp>"
 SSH="ssh -i backups/ssh/dustfab-vacuumator.key -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROBOT_IP>"
-$SSH "stop vacuumator || true; killall matter-service vacuumator || true; rm -f /etc/init/vacuumator.conf"
-$SSH "cat > /usr/local/bin/valetudo && chmod 0755 /usr/local/bin/valetudo" < backups/valetudo-backup-<timestamp>/valetudo
-$SSH "cat > /etc/init/valetudo.conf && chmod 0644 /etc/init/valetudo.conf" < backups/valetudo-backup-<timestamp>/valetudo.conf
-$SSH "cat > /mnt/data/valetudo_config.json" < backups/valetudo-backup-<timestamp>/valetudo_config.json
+$SSH "stop vacuumator || true; killall matter-service vacuumator || true; rm -f /etc/init/vacuumator.conf /usr/local/bin/vacuumator /usr/local/bin/matter-service"
+$SSH "cat > /usr/local/bin/valetudo && chmod 0755 /usr/local/bin/valetudo" < "$BACKUP/valetudo"
+$SSH "cat > /etc/init/valetudo.conf && chmod 0644 /etc/init/valetudo.conf" < "$BACKUP/valetudo.conf"
+$SSH "cat > /mnt/data/valetudo_config.json" < "$BACKUP/valetudo_config.json"
+$SSH "cat > /etc/hosts" < "$BACKUP/hosts"
+$SSH "cat > /etc/rc.local && chmod 0755 /etc/rc.local" < "$BACKUP/rc.local"
+$SSH "cat > /etc/motd" < "$BACKUP/motd"
 $SSH "initctl reload-configuration && start valetudo"
 ```
+
+## Related Documentation
+
+- [Architecture](ARCHITECTURE.md)
+- [Matter 1.6 & Google Home Guide](MATTER.md)
+- [Development Guide](DEVELOPMENT.md)
+- [Recovery Plan](RECOVERY.md)

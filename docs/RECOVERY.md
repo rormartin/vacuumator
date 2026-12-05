@@ -4,11 +4,12 @@ This document records the recovery plan for the Xiaomi Mi Robot Vacuum Gen1 (`ro
 
 ## Required Backups (`backups/`)
 
-Store these items before making any future changes on the robot:
+Store these items before making changes on the robot:
 
 1. **Working Dustfab firmware package**: Keep the known-good Dustfab rooted firmware package (`.pkg` or installer `.tar.gz`) that works on this robot (Source: https://valetudo.cloud/pages/usage/upgrading/).
 2. **SSH private key**: Keep the SSH private key that grants root access to the robot. Never commit keys to Git.
-3. **Service binaries and configs**: Keep the known-good `valetudo` backup (saved automatically in `backups/` by `scripts/replace-valetudo.sh`) and working `vacuumator` / `matter-service` binaries so you can restore over SSH if needed. See [MIGRATION.md](MIGRATION.md) for the full replacement and rollback commands.
+3. **Service binaries and system configs**: Keep the local backup created automatically by [replace-valetudo.sh](../scripts/replace-valetudo.sh) (`valetudo`, `valetudo.conf`, `valetudo_config.json`, `hosts`, `rc.local`, `motd`) and working `vacuumator` / `matter-service` binaries. See [Replacing Valetudo with Vacuumator](MIGRATION.md) for the rollback commands.
+4. **Device identity files (optional offline copy)**: `/mnt/default/device.conf` and `/mnt/data/miio/device.token` contain the robot's local MiIO credentials. Never commit them to Git.
 
 ## Official Factory Reset Procedure
 
@@ -20,3 +21,9 @@ If SSH access is lost or the robot cannot recover via SSH, use the official Xiao
 4. Keep holding the **Home** button until the robot announces that it is restoring factory settings.
 
 Source: https://github.com/dgiese/dustcloud/wiki/Xiaomi-Vacuum-Robots-Factory-Reset
+
+## Related Documentation
+
+- [Replacing Valetudo with Vacuumator](MIGRATION.md)
+- [Architecture](ARCHITECTURE.md)
+- [Upstream Resources](RESOURCES.md)

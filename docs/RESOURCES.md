@@ -8,12 +8,12 @@ All repositories use shallow clones (`git clone --depth 1 --no-recurse-submodule
 
 | Directory | Repository URL | Pinned Commit | Purpose |
 | :--- | :--- | :--- | :--- |
-| `vendor/Valetudo` | https://github.com/Hypfer/Valetudo | `08162e53081682d56c9e1b053a2df6e579851f9e` | Main Valetudo application to build and modify |
+| `vendor/Valetudo` | https://github.com/Hypfer/Valetudo | `08162e53081682d56c9e1b053a2df6e579851f9e` | Reference only (protocol and V1 behavior reference) |
 | `vendor/valetudo-helper-miioota` | https://github.com/Hypfer/valetudo-helper-miioota | `546e9b4ee4d9b7e76378e9b3e82eaeba97adec73` | Local OTA firmware flashing helper |
 | `vendor/valetudo-helper-voicepacks` | https://github.com/Hypfer/valetudo-helper-voicepacks | `52e0bc7b0fb1d38ae34d86be66172d2993d4f04e` | Voice pack tool for Roborock robots |
 | `vendor/dustcloud` | https://github.com/dgiese/dustcloud | `9f4b672353f73eea94591c70f76b4bedad233c8e` | Legacy imagebuilder and docs (marked outdated by author) |
 | `vendor/vacuum` | https://github.com/zvldz/vacuum | `0f4580dd2959f7703e7f1b1326e941ec531c6e22` | Gen1 and Gen2 firmware builder with `--unpack-and-mount` |
-| `vendor/rs-matter` | https://github.com/project-chip/rs-matter | `90e078a2bd1c4c9293e95248ae1bd6ad0afd3985` | Pure-Rust Matter implementation (primary candidate) |
+| `vendor/rs-matter` | https://github.com/project-chip/rs-matter | `90e078a2bd1c4c9293e95248ae1bd6ad0afd3985` | Active pure-Rust Matter 1.6 dependency for `matter-service` |
 | `vendor/connectedhomeip` | https://github.com/project-chip/connectedhomeip | `51d8071877c9faced75375fd6c56c0bd40ccc3ba` | Official C++ Matter SDK (reference only, no submodules) |
 | `vendor/matterbridge-valetudo` | https://github.com/JGtHb/matterbridge-valetudo | `2900378510c234f249a4e849e2494391c5008455` | Reference mapping from Valetudo to Matter RVC |
 | `vendor/matterbridge` | https://github.com/Luligu/matterbridge | `d8053bb31a25d8e87420ac203fcb04f947feaaf7` | Reference Matter bridge framework |
@@ -45,7 +45,7 @@ Do not download `.pkg` files automatically. Fetch them manually and place them i
 - **Summary**:
   - Valetudo 2021.11.0 and later include an integrated updater.
   - For V1, S5, and S6, manual firmware upgrades alternate between system partitions A and B with `install_b.sh` and `install_a.sh`.
-  - You can also stop Valetudo with `/etc/init/S11valetudo stop`, replace the binary over SCP, and restart or reboot.
+  - Upstream docs mention `/etc/init/S11valetudo stop` on SysV systems; note that Xiaomi V1 Dustfab uses Upstart (`valetudo` / `vacuumator` in `/etc/init/`).
 
 ### 3. Valetudo Supported Robots and Binary Target
 - **Source**: https://valetudo.cloud/pages/general/supported-robots/ (local source: `vendor/Valetudo/docs/pages/general/supported-robots.md`)
@@ -87,3 +87,10 @@ Do not download `.pkg` files automatically. Fetch them manually and place them i
 - **Summary**:
   - Google Home supports the **Robot Vacuum Cleaner** Matter device type (`0x0074`).
   - Listed clusters on Google's page: **RVC Run Mode** (`0x0054`), **RVC Clean Mode** (`0x0055`), and **RVC Operational State** (`0x0061`).
+
+## Related Documentation
+
+- [Project README](../README.md)
+- [Architecture](ARCHITECTURE.md)
+- [Matter 1.6 & Google Home Guide](MATTER.md)
+- [Recovery Plan](RECOVERY.md)
