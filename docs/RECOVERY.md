@@ -8,7 +8,7 @@ Store these items before making any future changes on the robot:
 
 1. **Working Dustfab firmware package**: Keep the known-good Dustfab rooted firmware package (`.pkg` or installer `.tar.gz`) that works on this robot (Source: https://valetudo.cloud/pages/usage/upgrading/).
 2. **SSH private key**: Keep the SSH private key that grants root access to the robot. Never commit keys to Git.
-3. **Old and new Valetudo binaries**: Keep both the known-good working `valetudo` binary (`armv7`) and any newly built test binary so you can restore the previous binary over SSH if needed (Source: https://valetudo.cloud/pages/usage/upgrading/).
+3. **Service binaries and configs**: Keep the known-good `valetudo` backup (saved automatically in `backups/` by `scripts/replace-valetudo.sh`) and working `vacuumator` / `matter-service` binaries so you can restore over SSH if needed. See [MIGRATION.md](MIGRATION.md) for the full replacement and rollback commands.
 
 ## Official Factory Reset Procedure
 
