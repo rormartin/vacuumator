@@ -248,6 +248,8 @@ pub struct CleanSummary {
     pub total_time_sec: u64,
     pub total_area_cm2: u64,
     pub total_count: u64,
+    #[serde(default)]
+    pub records: Vec<u64>,
 }
 
 impl CleanSummary {
@@ -256,10 +258,70 @@ impl CleanSummary {
         if arr.len() < 3 {
             return None;
         }
+        let records = arr
+            .get(3)
+            .and_then(Value::as_array)
+            .map(|ids| ids.iter().filter_map(Value::as_u64).collect())
+            .unwrap_or_default();
         Some(Self {
             total_time_sec: arr[0].as_u64().unwrap_or(0),
             total_area_cm2: arr[1].as_u64().unwrap_or(0) / 100,
             total_count: arr[2].as_u64().unwrap_or(0),
+            records,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CleanRecord {
+    pub id: u64,
+    pub start_ts: u64,
+    pub end_ts: u64,
+    pub duration_sec: u64,
+    pub area_cm2: u64,
+    pub error_code: u32,
+    pub complete: bool,
+    pub start_type: String,
+    pub clean_type: String,
+}
+
+impl CleanRecord {
+    pub fn from_miio_value(id: u64, v: &Value) -> Option<Self> {
+        let row = v.as_array()?.first()?.as_array()?;
+        if row.len() < 6 {
+            return None;
+        }
+        let start_ts = row[0].as_u64().unwrap_or(id);
+        let end_ts = row[1].as_u64().unwrap_or(start_ts);
+        let duration_sec = row[2].as_u64().unwrap_or_else(|| end_ts.saturating_sub(start_ts));
+        let area_cm2 = row[3].as_u64().unwrap_or(0) / 100;
+        let error_code = row[4].as_u64().unwrap_or(0) as u32;
+        let complete = row[5].as_u64().unwrap_or(0) != 0;
+        let start_type = match row.get(6).and_then(Value::as_u64) {
+            Some(1) => "app",
+            Some(2) => "button",
+            Some(3) => "schedule",
+            _ => "unknown",
+        }
+        .to_string();
+        let clean_type = match row.get(7).and_then(Value::as_u64) {
+            Some(1) => "full",
+            Some(2) => "zone",
+            Some(3) => "segment",
+            Some(4) => "spot",
+            _ => "full",
+        }
+        .to_string();
+        Some(Self {
+            id,
+            start_ts,
+            end_ts,
+            duration_sec,
+            area_cm2,
+            error_code,
+            complete,
+            start_type,
+            clean_type,
         })
     }
 }
@@ -381,6 +443,9 @@ pub trait RobotController: Send + Sync {
     fn delete_timer(&self, id: &str) -> Result<(), String>;
 
     fn clean_summary(&self) -> Result<CleanSummary, String>;
+    fn clean_history(&self) -> Result<Vec<CleanRecord>, String> {
+        Ok(Vec::new())
+    }
     fn set_wifi(&self, ssid: &str, password: &str) -> Result<(), String>;
 }
 
@@ -423,5 +488,19 @@ mod tests {
         assert_eq!(sum.total_time_sec, 12000);
         assert_eq!(sum.total_area_cm2, 4500000);
         assert_eq!(sum.total_count, 32);
+        assert_eq!(sum.records, vec![1700000000]);
+
+        let rec6 = json!([[1700000000, 1700001800, 1800, 32000000, 0, 1]]);
+        let r6 = CleanRecord::from_miio_value(1700000000, &rec6).unwrap();
+        assert_eq!(r6.duration_sec, 1800);
+        assert_eq!(r6.area_cm2, 320000);
+        assert!(r6.complete);
+        assert_eq!(r6.clean_type, "full");
+
+        let rec9 = json!([[1700010000, 1700010600, 600, 8500000, 0, 0, 3, 2, 0]]);
+        let r9 = CleanRecord::from_miio_value(1700010000, &rec9).unwrap();
+        assert!(!r9.complete);
+        assert_eq!(r9.start_type, "schedule");
+        assert_eq!(r9.clean_type, "zone");
     }
 }

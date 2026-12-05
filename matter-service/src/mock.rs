@@ -187,6 +187,7 @@ impl RobotController for MockRvcRobot {
             total_time_sec: 0,
             total_area_cm2: 0,
             total_count: 0,
+            records: Vec::new(),
         })
     }
 

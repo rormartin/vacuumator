@@ -1,8 +1,8 @@
 use crate::codec::{decode_packet, encode_packet, HELLO_PACKET};
 use crate::config::load_device_token;
 use crate::types::{
-    CarpetMode, CleanSummary, ConsumableKind, Consumables, DndConfig, FanSpeed, RobotController,
-    RobotStatus, TimerEntry, ZoneRect,
+    CarpetMode, CleanRecord, CleanSummary, ConsumableKind, Consumables, DndConfig, FanSpeed,
+    RobotController, RobotStatus, TimerEntry, ZoneRect,
 };
 use serde_json::{json, Value};
 use std::f64::consts::PI;
@@ -406,6 +406,22 @@ impl RobotController for MiioLocalClient {
         let res = self.call("get_clean_summary", json!([]))?;
         CleanSummary::from_miio_value(&res)
             .ok_or_else(|| format!("unexpected get_clean_summary payload: {}", res))
+    }
+
+    fn clean_history(&self) -> Result<Vec<CleanRecord>, String> {
+        let summary = self.clean_summary()?;
+        let mut ids = summary.records;
+        ids.sort_unstable_by(|a, b| b.cmp(a));
+        ids.truncate(20);
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Ok(res) = self.call("get_clean_record", json!([id])) {
+                if let Some(rec) = CleanRecord::from_miio_value(id, &res) {
+                    out.push(rec);
+                }
+            }
+        }
+        Ok(out)
     }
 
     fn set_wifi(&self, ssid: &str, password: &str) -> Result<(), String> {

@@ -17,6 +17,6 @@ pub use config::{
 pub use dummycloud::{spawn_dummycloud, DummycloudConfig, DummycloudHandle, DUMMYCLOUD_PORT};
 pub use map::{mm_to_px, parse_rrmap, px_to_mm, MapData, PointPx, RobotPosePx};
 pub use types::{
-    CarpetMode, CleanSummary, ConsumableKind, Consumables, DndConfig, FanSpeed, RobotController,
-    RobotState, RobotStatus, TimerEntry, ZoneRect,
+    CarpetMode, CleanRecord, CleanSummary, ConsumableKind, Consumables, DndConfig, FanSpeed,
+    RobotController, RobotState, RobotStatus, TimerEntry, ZoneRect,
 };

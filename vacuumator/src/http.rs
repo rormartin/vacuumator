@@ -315,6 +315,10 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
             Ok(sum) => write_json(&mut stream, "200 OK", &serde_json::to_value(sum).unwrap()),
             Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
         },
+        ("GET", "/api/history") => match ctx.robot.clean_history() {
+            Ok(records) => write_json(&mut stream, "200 OK", &serde_json::to_value(records).unwrap()),
+            Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
+        },
         ("GET", "/api/sysinfo") => write_json(&mut stream, "200 OK", &read_sysinfo()),
         ("GET", "/api/matter") => write_json(&mut stream, "200 OK", &read_matter_status(ctx)),
         ("POST", "/api/matter/start") => write_cmd(&mut stream, start_matter(ctx)),
