@@ -6,7 +6,7 @@ This document describes the full process to replace Valetudo with Vacuumator on 
 
 | Item | Action | Reason |
 | :--- | :--- | :--- |
-| `/usr/local/bin/valetudo` | Remove | Replaced by `/usr/local/bin/vacuumator` (~715 KB) and `/usr/local/bin/matter-service` (~2.2 MB). |
+| `/usr/local/bin/valetudo` | Remove | Replaced by `/usr/local/bin/vacuumator` (~1.7 MB) and `/usr/local/bin/matter-service` (~2.2 MB). |
 | `/etc/init/valetudo.conf` | Remove | Replaced by `/etc/init/vacuumator.conf`. |
 | `/mnt/data/valetudo*` | Remove | Old Valetudo configuration and temporary backups are not needed. |
 | `/var/log/upstart/valetudo*`, `/tmp/valetudo*` | Remove | Remove legacy Valetudo logs. |
