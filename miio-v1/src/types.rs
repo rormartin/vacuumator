@@ -1,44 +1,40 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Xiaomi V1 fan speed presets (matches `RoborockV1ValetudoRobot.js`).
+/// Official Xiaomi Mi Robot Vacuum Gen1 fan speed presets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FanSpeed {
-    Min,
-    Low,
-    Medium,
-    High,
+    Quiet,
+    Balanced,
+    Turbo,
     Max,
 }
 
 impl FanSpeed {
     pub fn as_v1_value(self) -> u32 {
         match self {
-            FanSpeed::Min => 1,
-            FanSpeed::Low => 38,
-            FanSpeed::Medium => 60,
-            FanSpeed::High => 75,
+            FanSpeed::Quiet => 38,
+            FanSpeed::Balanced => 60,
+            FanSpeed::Turbo => 75,
             FanSpeed::Max => 100,
         }
     }
 
     pub fn from_v1_value(val: u32) -> Self {
         match val {
-            0..=20 => FanSpeed::Min,
-            21..=49 => FanSpeed::Low,
-            50..=67 => FanSpeed::Medium,
-            68..=87 => FanSpeed::High,
+            0..=49 => FanSpeed::Quiet,
+            50..=67 => FanSpeed::Balanced,
+            68..=87 => FanSpeed::Turbo,
             _ => FanSpeed::Max,
         }
     }
 
     pub fn from_str_name(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
-            "min" | "whisper" => Some(FanSpeed::Min),
-            "low" | "quiet" => Some(FanSpeed::Low),
-            "medium" | "balanced" => Some(FanSpeed::Medium),
-            "high" | "turbo" => Some(FanSpeed::High),
+            "quiet" | "low" | "min" => Some(FanSpeed::Quiet),
+            "balanced" | "medium" => Some(FanSpeed::Balanced),
+            "turbo" | "high" => Some(FanSpeed::Turbo),
             "max" => Some(FanSpeed::Max),
             _ => None,
         }
@@ -339,17 +335,17 @@ impl VoiceInfo {
         let obj = v.as_array()?.first()?.as_object()?;
         let sid_in_use = obj.get("sid_in_use").and_then(Value::as_u64).unwrap_or(0) as u32;
         let sid_version = obj.get("sid_version").and_then(Value::as_u64).unwrap_or(0) as u32;
-        let language = obj
-            .get("language")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_else(|| match sid_in_use {
-                1 => "prc".to_string(),
-                2 => "tw".to_string(),
-                3 => "en".to_string(),
-                10000 => "custom".to_string(),
-                _ => "unknown".to_string(),
-            });
+        let language = match sid_in_use {
+            1 => "prc".to_string(),
+            2 => "tw".to_string(),
+            3 => "en".to_string(),
+            10000 => "custom".to_string(),
+            _ => obj
+                .get("language")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+                .to_string(),
+        };
         let location = obj
             .get("location")
             .and_then(Value::as_str)
@@ -567,7 +563,7 @@ mod tests {
         }]);
         let st = RobotStatus::from_miio_value(&status_json).unwrap();
         assert_eq!(st.state, RobotState::Cleaning);
-        assert_eq!(st.fan_preset, FanSpeed::High);
+        assert_eq!(st.fan_preset, FanSpeed::Turbo);
 
         let timers_json = json!([
             ["3549431", "on", ["00 11 * * 1,3,5", ["start_clean", {"repeat": 1}]]],

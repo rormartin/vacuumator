@@ -8,8 +8,7 @@ Endpoint `1` exposes device type `0x0074` (`DEV_TYPE_ROBOTIC_VACUUM_CLEANER`) wi
 
 - **Descriptor** (`0x001D`) and **Identify** (`0x0003`)
 - **`RvcRunMode`** (`0x0054`): `Idle` (1) and `Cleaning` (2). Required by Matter RVC for Start and Stop controls in Google Home.
-- **`RvcCleanMode`** (`0x0055`): Maps Xiaomi Gen1 fan speeds using distinct `ModeTag` sets:
-  - **Whisper** (`1%`)
+- **`RvcCleanMode`** (`0x0055`): Maps the four official Xiaomi Gen1 fan speeds using distinct `ModeTag` sets:
   - **Quiet** (`38%`)
   - **Balanced** (`60%`)
   - **Turbo** (`75%`)

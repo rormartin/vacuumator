@@ -543,8 +543,8 @@ mod tests {
         let client = MiioLocalClient::new(addr, 0, token, None).unwrap();
         let st = client.status().unwrap();
         assert_eq!(st.battery, 100);
-        assert_eq!(st.fan_preset, FanSpeed::Medium);
-        client.set_fan_speed(FanSpeed::High).unwrap();
+        assert_eq!(st.fan_preset, FanSpeed::Balanced);
+        client.set_fan_speed(FanSpeed::Turbo).unwrap();
 
         handle.join().unwrap();
     }

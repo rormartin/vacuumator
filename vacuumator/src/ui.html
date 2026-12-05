@@ -236,10 +236,9 @@
       </div>
       <h2 style="margin-top:0.9rem;">Fan Speed</h2>
       <div class="btn-grid" id="fan-btns">
-        <button class="btn" data-fan="min" onclick="postCmd('/api/fan/min')">Whisper</button>
-        <button class="btn" data-fan="low" onclick="postCmd('/api/fan/low')">Quiet</button>
-        <button class="btn" data-fan="medium" onclick="postCmd('/api/fan/medium')">Balanced</button>
-        <button class="btn" data-fan="high" onclick="postCmd('/api/fan/high')">Turbo</button>
+        <button class="btn" data-fan="quiet" onclick="postCmd('/api/fan/quiet')">Quiet</button>
+        <button class="btn" data-fan="balanced" onclick="postCmd('/api/fan/balanced')">Balanced</button>
+        <button class="btn" data-fan="turbo" onclick="postCmd('/api/fan/turbo')">Turbo</button>
         <button class="btn" data-fan="max" onclick="postCmd('/api/fan/max')">Max</button>
       </div>
     </div>
@@ -529,7 +528,7 @@ async function postCmd(url, body = null) {
   } catch (e) { toast('Failed: ' + e); }
 }
 
-const FAN_LABELS = { min: 'Whisper', low: 'Quiet', medium: 'Balanced', high: 'Turbo', max: 'Max' };
+const FAN_LABELS = { quiet: 'Quiet', balanced: 'Balanced', turbo: 'Turbo', max: 'Max' };
 const ACTIVE_MAP_STATES = new Set([
   'cleaning', 'spot_cleaning', 'zone_cleaning', 'segment_cleaning',
   'returning', 'moving', 'manual_control'
@@ -1183,18 +1182,20 @@ async function pollVoiceProgress() {
     } catch (_) { break; }
   }
 }
+async function uploadVoiceBuffer(buf) {
+  $('voice-prog').textContent = 'Uploading to robot...';
+  const r = await fetch('/api/voice/upload', { method: 'POST', body: buf });
+  const d = await r.json();
+  toast(d.error ? ('Error: ' + d.error) : 'Voice pack install started');
+  if (!d.error) pollVoiceProgress();
+}
 async function installVoice() {
   const val = $('voice-select').value;
   if (val === '__upload_pkg__') {
     const file = $('voice-file').files[0];
     if (!file) { toast('Select a .pkg file first'); return; }
-    $('voice-prog').textContent = 'Uploading...';
     try {
-      const buf = await file.arrayBuffer();
-      const r = await fetch('/api/voice/upload', { method: 'POST', body: buf });
-      const d = await r.json();
-      toast(d.error ? ('Error: ' + d.error) : 'Voice pack install started');
-      if (!d.error) pollVoiceProgress();
+      await uploadVoiceBuffer(await file.arrayBuffer());
     } catch (e) { toast('Upload failed: ' + e); }
     return;
   }
@@ -1210,6 +1211,17 @@ async function installVoice() {
     payload = entry.kind === 'builtin'
       ? { sid: entry.sid, default_lang: entry.default_lang }
       : { sid: entry.sid, url: entry.url, md5: entry.md5 || null };
+  }
+  if (payload.url && payload.url.startsWith('https://')) {
+    $('voice-prog').textContent = 'Downloading in browser...';
+    try {
+      const resp = await fetch(payload.url);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      await uploadVoiceBuffer(await resp.arrayBuffer());
+      return;
+    } catch (_) {
+      // Fall back to direct robot download if browser CORS blocks fetch.
+    }
   }
   $('voice-prog').textContent = 'Starting...';
   await postCmd('/api/voice/install', payload);

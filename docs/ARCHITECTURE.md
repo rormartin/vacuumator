@@ -39,7 +39,7 @@ Combined memory use is **~1.8 MB RSS** (~256 MB RAM free on the robot), compared
 
 ### 2. Local MiIO Control (`miio-v1`)
 - Both `vacuumator` and `matter-service` read `/mnt/default/device.conf` and `/mnt/data/miio/device.token` and send encrypted AES-128-CBC MiIO JSON-RPC commands to `127.0.0.1:54321`.
-- Fan speed presets map to Xiaomi V1 values: **Whisper** (`1`), **Quiet** (`38`), **Balanced** (`60`), **Turbo** (`75`), and **Max** (`100`).
+- Fan speed presets map to the four official Xiaomi V1 values: **Quiet** (`38`), **Balanced** (`60`), **Turbo** (`75`), and **Max** (`100`).
 
 ### 3. Embedded Web UI (`vacuumator`)
 - Served directly from a single compiled binary on `TCP :80` with no external assets, MQTT broker, or Node.js runtime.
