@@ -105,6 +105,19 @@
 
   .map-box { position: relative; width: 100%; background: #0b0e14; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
   canvas { display: block; width: 100%; height: min(48vh, 380px); touch-action: none; cursor: crosshair; }
+  .map-loading {
+    position: absolute; inset: 0; display: none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 0.65rem;
+    background: rgba(11, 14, 20, 0.72); color: var(--muted); font-size: 0.9rem;
+    pointer-events: none;
+  }
+  .map-loading.show { display: flex; }
+  .spinner {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 3px solid var(--border); border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
 
   .dpad { display: grid; grid-template-columns: repeat(3, minmax(72px, 92px)); gap: 0.6rem; justify-content: center; margin: 0.8rem 0; }
   .dpad button { height: 68px; font-size: 1.25rem; touch-action: none; }
@@ -183,7 +196,13 @@
         </div>
         <button class="btn" onclick="pollMap()">Refresh Map</button>
       </div>
-      <div class="map-box"><canvas id="mapCanvas"></canvas></div>
+      <div class="map-box">
+        <canvas id="mapCanvas"></canvas>
+        <div id="map-loading" class="map-loading">
+          <div class="spinner"></div>
+          <span>Loading map…</span>
+        </div>
+      </div>
       <div id="zone-bar" class="row" style="display:none;margin-top:0.6rem;">
         <span class="stat-lbl" id="zone-info">Drag on map to select a zone</span>
         <select id="zone-iters"><option value="1">1x pass</option><option value="2">2x passes</option><option value="3">3x passes</option></select>
@@ -468,31 +487,53 @@ function setMapMode(m) {
   if (m === 'zone') toast('Drag on the map to draw a cleaning zone');
 }
 
+function setMapLoading(on) {
+  $('map-loading').classList.toggle('show', on);
+}
+
 async function loadMap() {
   try {
     const m = await apiJson('/api/map');
     if (!m.empty && m.width > 0) {
       mapData = m;
+      setMapLoading(false);
       drawMap();
+      return true;
     }
   } catch (_) {}
+  return false;
 }
 
-async function pollMapSilent() {
+async function pollMapSilent(showSpinner = false) {
   if (mapPollInFlight) return;
   mapPollInFlight = true;
+  if (showSpinner && !mapData) setMapLoading(true);
   try {
     await apiJson('/api/map/poll', 'POST');
-    await new Promise(r => setTimeout(r, 800));
-    await loadMap();
+    for (let i = 0; i < 6; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      if (await loadMap()) break;
+    }
   } catch (_) {}
-  finally { mapPollInFlight = false; }
+  finally {
+    mapPollInFlight = false;
+    setMapLoading(false);
+    drawMap();
+  }
 }
 
 async function pollMap() {
-  await postCmd('/api/map/poll');
-  await new Promise(r => setTimeout(r, 800));
-  await loadMap();
+  setMapLoading(true);
+  try {
+    await postCmd('/api/map/poll');
+    for (let i = 0; i < 6; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      if (await loadMap()) break;
+    }
+  } finally {
+    setMapLoading(false);
+    drawMap();
+  }
 }
 
 function drawMap() {
@@ -506,9 +547,11 @@ function drawMap() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   if (!mapData || !mapData.width) {
-    ctx.fillStyle = '#8f9bb3';
-    ctx.font = '14px system-ui';
-    ctx.fillText('No map received yet. Tap Refresh Map.', 16, 30);
+    if (!$('map-loading').classList.contains('show')) {
+      ctx.fillStyle = '#8f9bb3';
+      ctx.font = '14px system-ui';
+      ctx.fillText('No map received yet. Tap Refresh Map.', 16, 30);
+    }
     return;
   }
 
@@ -811,8 +854,13 @@ async function loadSysinfo() {
 
 window.addEventListener('resize', drawMap);
 loadStatus();
-loadMap();
-pollMapSilent();
+(async () => {
+  if (!(await loadMap())) {
+    await pollMapSilent(true);
+  } else {
+    pollMapSilent(false);
+  }
+})();
 setInterval(loadStatus, 3000);
 setInterval(() => {
   if (!document.hidden && ACTIVE_MAP_STATES.has(lastRobotState)) {
