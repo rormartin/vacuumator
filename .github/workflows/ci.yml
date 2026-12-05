@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-and-lint:
+    name: test-and-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            matter-service -> matter-service/target
+
+      - name: Run workspace unit tests
+        run: cargo test
+
+      - name: Check matter-service crate
+        working-directory: matter-service
+        run: cargo check
+
+      - name: Check shell script syntax
+        run: bash -n scripts/replace-valetudo.sh scripts/verify-clean-robot.sh
+
+      - name: Verify relative Markdown links
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          files = ["README.md", "matter-service/README.md"] + [
+              os.path.join("docs", f) for f in sorted(os.listdir("docs")) if f.endswith(".md")
+          ]
+          pat = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+          broken = []
+          for f in files:
+              base = os.path.dirname(f)
+              with open(f) as fh:
+                  for i, line in enumerate(fh, 1):
+                      for m in pat.finditer(line):
+                          target = m.group(1)
+                          if target.startswith(("http://", "https://", "#")):
+                              continue
+                          target_path = target.split("#")[0]
+                          resolved = os.path.normpath(os.path.join(base, target_path))
+                          if not os.path.exists(resolved):
+                              broken.append(f"{f}:{i} -> {target} (resolved: {resolved})")
+          if broken:
+              print("BROKEN LINKS:\n" + "\n".join(broken))
+              sys.exit(1)
+          print(f"OK: Checked {len(files)} markdown files, 0 broken relative links.")
+          PY
+
+  build-armv7:
+    name: build-armv7
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain with ARMv7 musl target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-musleabihf
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: armv7-musl
+          workspaces: |
+            . -> target
+            matter-service -> matter-service/target
+
+      - name: Build vacuumator (ARMv7 static musl)
+        run: cargo build --release --target armv7-unknown-linux-musleabihf -p vacuumator
+
+      - name: Build matter-service (ARMv7 static musl)
+        working-directory: matter-service
+        run: cargo build --release --target armv7-unknown-linux-musleabihf
+
+      - name: Verify ARMv7 static binaries
+        run: |
+          ls -lh target/armv7-unknown-linux-musleabihf/release/vacuumator \
+                 matter-service/target/armv7-unknown-linux-musleabihf/release/matter-service
+          file target/armv7-unknown-linux-musleabihf/release/vacuumator
+          file matter-service/target/armv7-unknown-linux-musleabihf/release/matter-service

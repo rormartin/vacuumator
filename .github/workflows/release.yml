@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: build-and-release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Rust toolchain with ARMv7 musl target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-musleabihf
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: armv7-musl-release
+          workspaces: |
+            . -> target
+            matter-service -> matter-service/target
+
+      - name: Run workspace unit tests
+        run: cargo test
+
+      - name: Build vacuumator (ARMv7 static musl)
+        run: cargo build --release --target armv7-unknown-linux-musleabihf -p vacuumator
+
+      - name: Build matter-service (ARMv7 static musl)
+        working-directory: matter-service
+        run: cargo build --release --target armv7-unknown-linux-musleabihf
+
+      - name: Determine release version tag
+        id: version
+        run: |
+          BASE_VER="$(grep -m1 '^version' vacuumator/Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          BASE_TAG="v${BASE_VER}"
+          if ! git rev-parse -q --verify "refs/tags/${BASE_TAG}" >/dev/null; then
+            NEXT_TAG="${BASE_TAG}"
+          else
+            LATEST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)"
+            VER_NO_V="${LATEST_TAG#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VER_NO_V"
+            NEXT_TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
+          echo "tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Next release tag: ${NEXT_TAG}"
+
+      - name: Package release artifacts
+        run: |
+          mkdir -p release-dist
+          cp target/armv7-unknown-linux-musleabihf/release/vacuumator release-dist/vacuumator-armv7-musl
+          cp matter-service/target/armv7-unknown-linux-musleabihf/release/matter-service release-dist/matter-service-armv7-musl
+          cp scripts/vacuumator.conf release-dist/vacuumator.conf
+          (cd release-dist && sha256sum vacuumator-armv7-musl matter-service-armv7-musl vacuumator.conf > SHA256SUMS.txt)
+          ls -lh release-dist/
+
+      - name: Create and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          gh release create "$TAG" \
+            release-dist/vacuumator-armv7-musl \
+            release-dist/matter-service-armv7-musl \
+            release-dist/vacuumator.conf \
+            release-dist/SHA256SUMS.txt \
+            --target "${{ github.sha }}" \
+            --title "Vacuumator ${TAG}" \
+            --generate-notes
