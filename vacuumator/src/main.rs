@@ -78,6 +78,12 @@ fn main() {
 
     if mock_mode {
         let listen = listen_addr.unwrap_or_else(|| "127.0.0.1:8080".to_string());
+        if !matter_bin.exists() {
+            let local_bin = PathBuf::from("matter-service/target/debug/matter-service");
+            if local_bin.exists() {
+                matter_bin = local_bin;
+            }
+        }
         eprintln!("[vacuumator] starting in MOCK mode (no robot connection)");
         let robot = Arc::new(MockRobot::new(Arc::clone(&map)));
         let ctx = HttpContext {
