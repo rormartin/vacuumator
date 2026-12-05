@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12151c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
 <title>Vacuumator — Xiaomi V1</title>
 <style>
   :root {
@@ -36,28 +39,40 @@
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
   .stat-lbl { font-size: 0.78rem; color: var(--muted); }
   .stat-val { font-size: 1.05rem; font-weight: 600; }
-  button.btn { padding: 0.55rem 0.85rem; border-radius: 8px; border: 1px solid var(--border);
-               background: transparent; color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+  button.btn { min-height: 42px; padding: 0.55rem 0.85rem; border-radius: 8px; border: 1px solid var(--border);
+               background: transparent; color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.9rem;
+               -webkit-tap-highlight-color: transparent; user-select: none; }
   button.btn:hover { border-color: var(--accent); }
   button.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   button.btn.danger { border-color: var(--err); color: var(--err); }
   button.btn.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
   .map-box { position: relative; width: 100%; background: #0b0e14; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
-  canvas { display: block; width: 100%; height: 360px; touch-action: none; cursor: crosshair; }
-  .dpad { display: grid; grid-template-columns: repeat(3, 82px); gap: 0.5rem; justify-content: center; margin: 0.8rem 0; }
-  .dpad button { height: 64px; font-size: 1.1rem; }
+  canvas { display: block; width: 100%; height: min(52vh, 400px); touch-action: none; cursor: crosshair; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 88px); gap: 0.6rem; justify-content: center; margin: 0.8rem 0; }
+  .dpad button { height: 68px; font-size: 1.2rem; touch-action: none; }
   .bar-bg { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; margin: 0.35rem 0; }
   .bar-fill { height: 100%; background: var(--ok); }
   .timer-item { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
                 padding: 0.6rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .timer-item:last-child { border-bottom: none; }
-  .days { display: flex; gap: 0.3rem; flex-wrap: wrap; }
-  .days label { padding: 0.3rem 0.5rem; border: 1px solid var(--border); border-radius: 6px; font-size: 0.82rem; cursor: pointer; }
-  input[type="time"], select { padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px solid var(--border);
-                               background: var(--bg); color: var(--text); font-size: 0.9rem; }
+  .days { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+  .days label { min-height: 40px; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.3rem 0.6rem;
+                border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; cursor: pointer; }
+  input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
+  input[type="range"] { height: 36px; accent-color: var(--accent); }
+  input[type="time"], select { min-height: 42px; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px solid var(--border);
+                               background: var(--bg); color: var(--text); font-size: 0.95rem; }
   #toast { position: fixed; bottom: 1rem; right: 1rem; padding: 0.55rem 0.9rem; border-radius: 8px;
-           background: var(--card); border: 1px solid var(--accent); font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+           background: var(--card); border: 1px solid var(--accent); font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 20; }
   #toast.show { opacity: 1; }
+  @media (max-width: 600px) {
+    .wrap { padding: 0.7rem 0.7rem calc(5.2rem + env(safe-area-inset-bottom)); }
+    nav { position: fixed; bottom: 0; left: 0; right: 0; margin: 0; padding: 0.45rem 0.45rem calc(0.45rem + env(safe-area-inset-bottom));
+          background: var(--card); border-top: 1px solid var(--border); z-index: 15; gap: 0.25rem; }
+    nav button { min-height: 44px; padding: 0.45rem 0.35rem; font-size: 0.78rem; border-radius: 8px; }
+    button.btn { min-height: 44px; flex: 1 1 auto; }
+    #toast { bottom: calc(4.8rem + env(safe-area-inset-bottom)); left: 0.75rem; right: 0.75rem; text-align: center; }
+  }
 </style>
 </head>
 <body>
@@ -136,16 +151,16 @@
       </div>
       <div class="dpad">
         <div></div>
-        <button class="btn" onclick="rcMove(0.25, 0)">▲</button>
+        <button class="btn" data-rc="0.25,0">▲</button>
         <div></div>
-        <button class="btn" onclick="rcMove(0.0, 45)">◀</button>
+        <button class="btn" data-rc="0,45">◀</button>
         <button class="btn danger" onclick="rcMove(0.0, 0)">■</button>
-        <button class="btn" onclick="rcMove(0.0, -45)">▶</button>
+        <button class="btn" data-rc="0,-45">▶</button>
         <div></div>
-        <button class="btn" onclick="rcMove(-0.2, 0)">▼</button>
+        <button class="btn" data-rc="-0.2,0">▼</button>
         <div></div>
       </div>
-      <div class="stat-lbl" style="text-align:center;">Velocity is clamped to ±0.29 m/s for Xiaomi V1 firmware.</div>
+      <div class="stat-lbl" style="text-align:center;">Hold a direction button to drive. Velocity is clamped to ±0.29 m/s for Xiaomi V1.</div>
     </div>
   </section>
 
@@ -444,6 +459,7 @@ canvasEl.addEventListener('pointerdown', ev => {
   if (mapMode === 'goto') {
     postCmd('/api/goto', { x_px: pt.x, y_px: pt.y }).then(loadMap);
   } else if (mapMode === 'zone') {
+    try { canvasEl.setPointerCapture(ev.pointerId); } catch (_) {}
     dragStart = pt;
     dragCurr = pt;
   }
@@ -454,8 +470,9 @@ canvasEl.addEventListener('pointermove', ev => {
     drawMap();
   }
 });
-canvasEl.addEventListener('pointerup', () => {
+function finishZoneDrag(ev) {
   if (mapMode === 'zone' && dragStart && dragCurr) {
+    try { canvasEl.releasePointerCapture(ev.pointerId); } catch (_) {}
     if (Math.abs(dragCurr.x - dragStart.x) > 2 && Math.abs(dragCurr.y - dragStart.y) > 2) {
       if (zones.length < 5) {
         zones.push({ x1_px: dragStart.x, y1_px: dragStart.y, x2_px: dragCurr.x, y2_px: dragCurr.y });
@@ -465,7 +482,9 @@ canvasEl.addEventListener('pointerup', () => {
     dragStart = null; dragCurr = null;
     drawMap();
   }
-});
+}
+canvasEl.addEventListener('pointerup', finishZoneDrag);
+canvasEl.addEventListener('pointercancel', () => { dragStart = null; dragCurr = null; drawMap(); });
 
 function clearZones() {
   zones = [];
@@ -479,10 +498,27 @@ async function startZoneClean() {
   await postCmd('/api/zones', { zones: zones.map(z => ({ ...z, iterations: iters })) });
 }
 
-// Manual control
+// Manual control (press-and-hold repeat)
+let rcTimer = null;
 function rcMove(velocity, angle_deg) {
   postCmd('/api/manual/move', { velocity, angle_deg }).then(loadMap);
 }
+function stopRcHold() {
+  if (rcTimer) { clearInterval(rcTimer); rcTimer = null; }
+}
+document.querySelectorAll('[data-rc]').forEach(btn => {
+  const [v, a] = btn.dataset.rc.split(',').map(Number);
+  btn.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    try { btn.setPointerCapture(ev.pointerId); } catch (_) {}
+    stopRcHold();
+    rcMove(v, a);
+    rcTimer = setInterval(() => rcMove(v, a), 280);
+  });
+  btn.addEventListener('pointerup', stopRcHold);
+  btn.addEventListener('pointercancel', stopRcHold);
+  btn.addEventListener('pointerleave', stopRcHold);
+});
 
 // Schedules
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

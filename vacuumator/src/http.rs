@@ -156,6 +156,22 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
         ("GET", "/") => {
             write_response(&mut stream, "200 OK", "text/html; charset=utf-8", UI_HTML.as_bytes())
         }
+        ("GET", "/manifest.webmanifest") => {
+            let manifest = json!({
+                "name": "Vacuumator — Xiaomi V1",
+                "short_name": "Vacuumator",
+                "start_url": "/",
+                "display": "standalone",
+                "background_color": "#12151c",
+                "theme_color": "#12151c"
+            });
+            write_response(
+                &mut stream,
+                "200 OK",
+                "application/manifest+json",
+                serde_json::to_string(&manifest).unwrap().as_bytes(),
+            )
+        }
         ("GET", "/api/status") => match ctx.robot.status() {
             Ok(st) => write_json(&mut stream, "200 OK", &serde_json::to_value(st).unwrap()),
             Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
