@@ -432,8 +432,10 @@ fn ensure_matter_ipv6_firewall() {
     // for Matter mDNS and PASE/CASE sessions, while keeping global IPv6 DROPped.
     let rules: &[&[&str]] = &[
         &["INPUT", "-i", "wlan0", "-s", "fe80::/10", "-j", "ACCEPT"],
+        &["INPUT", "-i", "wlan0", "-s", "fc00::/7", "-j", "ACCEPT"],
         &["INPUT", "-i", "wlan0", "-d", "ff02::/16", "-j", "ACCEPT"],
         &["OUTPUT", "-o", "wlan0", "-d", "fe80::/10", "-j", "ACCEPT"],
+        &["OUTPUT", "-o", "wlan0", "-d", "fc00::/7", "-j", "ACCEPT"],
         &["OUTPUT", "-o", "wlan0", "-d", "ff02::/16", "-j", "ACCEPT"],
     ];
     for rule in rules {
