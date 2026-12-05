@@ -389,6 +389,24 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
             Ok(bytes) => write_response(&mut stream, "200 OK", "application/octet-stream", &bytes),
             Err(_) => write_json(&mut stream, "404 Not Found", &json!({ "error": "no uploaded voice pack" })),
         },
+        ("GET", "/api/update/check") => match crate::updater::check_latest_release() {
+            Ok(info) => write_json(&mut stream, "200 OK", &serde_json::to_value(info).unwrap()),
+            Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
+        },
+        ("POST", "/api/update/install") => match crate::updater::install_from_github(ctx) {
+            Ok(msg) => write_json(&mut stream, "200 OK", &json!({ "ok": true, "message": msg })),
+            Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
+        },
+        ("POST", "/api/update/upload") => {
+            if body.is_empty() {
+                write_json(&mut stream, "400 Bad Request", &json!({ "error": "empty update archive" }))
+            } else {
+                match crate::updater::install_from_tarball(ctx, &body, None) {
+                    Ok(msg) => write_json(&mut stream, "200 OK", &json!({ "ok": true, "message": msg })),
+                    Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e })),
+                }
+            }
+        }
         ("POST", "/api/reboot") => {
             if ctx.mock_mode {
                 write_json(&mut stream, "200 OK", &json!({ "ok": true, "mock": true }))
@@ -749,7 +767,7 @@ fn stop_matter_locked(ctx: &HttpContext, child_slot: &mut Option<Child>) -> Resu
     Ok(())
 }
 
-fn stop_matter(ctx: &HttpContext) -> Result<(), String> {
+pub fn stop_matter(ctx: &HttpContext) -> Result<(), String> {
     let mut guard = ctx
         .matter_child
         .lock()
