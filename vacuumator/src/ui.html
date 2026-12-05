@@ -279,6 +279,30 @@
   <!-- SETTINGS & STATS SECTION -->
   <section id="tab-settings" class="tab">
     <div class="card">
+      <h2>Matter (Google Home)</h2>
+      <div class="row" style="justify-content:space-between;margin-bottom:0.65rem;">
+        <div class="pills">
+          <span class="pill" id="m-state">—</span>
+          <span class="pill" id="m-ipv6">IPv6 —</span>
+        </div>
+        <div class="row">
+          <button class="btn primary" onclick="matterAction('/api/matter/start')">Start</button>
+          <button class="btn" onclick="matterAction('/api/matter/stop')">Stop</button>
+          <button class="btn danger" onclick="matterAction('/api/matter/reset')">Reset Pairing</button>
+        </div>
+      </div>
+      <div id="m-qr-box" style="display:none;align-items:center;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:0.75rem;">
+        <div id="m-qr-svg" style="width:168px;height:168px;background:#fff;padding:6px;border-radius:8px;flex-shrink:0;"></div>
+        <div style="min-width:180px;flex:1;">
+          <div class="stat-lbl">Manual Pairing Code</div>
+          <div class="stat-val" id="m-code" style="font-size:1.25rem;letter-spacing:0.06em;margin:0.25rem 0 0.5rem;">—</div>
+          <button class="btn" onclick="copyMatterCode()">Copy Code</button>
+          <div class="stat-lbl" style="margin-top:0.55rem;" id="m-meta">Scan in Google Home → Add device → Matter-enabled device.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
       <h2>Robot Settings</h2>
       <div class="row" style="justify-content:space-between;margin-bottom:0.8rem;">
         <div><strong>Carpet Mode</strong><div class="stat-lbl">Auto-boost suction on carpets</div></div>
@@ -380,7 +404,7 @@ function selectSection(tabName, title) {
   if (tabName === 'map') drawMap();
   if (tabName === 'schedules') loadTimers();
   if (tabName === 'consumables') loadConsumables();
-  if (tabName === 'settings') { loadSettings(); loadStats(); loadSysinfo(); }
+  if (tabName === 'settings') { loadMatter(); loadSettings(); loadStats(); loadSysinfo(); }
 }
 
 document.querySelectorAll('[data-tab]').forEach(btn => {
@@ -710,6 +734,33 @@ function saveWifi() {
   const password = $('wifi-pass').value;
   if (!ssid) { toast('Enter a Wi-Fi SSID'); return; }
   postCmd('/api/settings/wifi', { ssid, password });
+}
+
+async function loadMatter() {
+  try {
+    const m = await apiJson('/api/matter');
+    $('m-state').textContent = m.running ? 'Running' : (m.binary_found ? 'Stopped' : 'Not Installed');
+    $('m-ipv6').textContent = m.ipv6_enabled ? 'IPv6 OK' : 'IPv6 Off';
+    if (m.qr_svg && m.pairing_code) {
+      $('m-qr-box').style.display = 'flex';
+      $('m-qr-svg').innerHTML = m.qr_svg;
+      $('m-code').textContent = m.pairing_code;
+    } else {
+      $('m-qr-box').style.display = 'none';
+    }
+  } catch (_) {}
+}
+async function matterAction(url) {
+  await postCmd(url);
+  setTimeout(loadMatter, 400);
+}
+function copyMatterCode() {
+  const code = $('m-code').textContent.replace(/-/g, '');
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(code).then(() => toast('Pairing code copied'));
+  } else {
+    toast(code);
+  }
 }
 
 async function loadStats() {

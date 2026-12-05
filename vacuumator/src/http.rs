@@ -7,6 +7,8 @@ use serde_json::json;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -19,6 +21,9 @@ pub struct HttpContext {
     pub map: Arc<Mutex<Option<MapData>>>,
     pub cloud_secret: [u8; 16],
     pub spoofed_ip: String,
+    pub mock_mode: bool,
+    pub matter_bin: PathBuf,
+    pub matter_store: PathBuf,
 }
 
 #[derive(Deserialize)]
@@ -310,6 +315,10 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
             Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
         },
         ("GET", "/api/sysinfo") => write_json(&mut stream, "200 OK", &read_sysinfo()),
+        ("GET", "/api/matter") => write_json(&mut stream, "200 OK", &read_matter_status(ctx)),
+        ("POST", "/api/matter/start") => write_cmd(&mut stream, start_matter(ctx)),
+        ("POST", "/api/matter/stop") => write_cmd(&mut stream, stop_matter(ctx)),
+        ("POST", "/api/matter/reset") => write_cmd(&mut stream, reset_matter(ctx)),
         ("GET", "/gslb") => {
             if query.contains("dm=ott.io.mi.com") {
                 write_response(&mut stream, "501 Not Implemented", "text/plain", b"not implemented")
@@ -362,6 +371,87 @@ fn read_sysinfo() -> serde_json::Value {
         "mem_free_mb": if mem_avail_kb > 0 { mem_avail_kb / 1024 } else { mem_free_kb / 1024 },
         "uptime_sec": uptime_sec,
     })
+}
+
+fn read_matter_status(ctx: &HttpContext) -> serde_json::Value {
+    let status_path = ctx.matter_store.join("status.json");
+    let raw = fs::read_to_string(&status_path).ok();
+    let parsed: Option<serde_json::Value> = raw.and_then(|s| serde_json::from_str(&s).ok());
+    let pid = parsed
+        .as_ref()
+        .and_then(|v| v.get("pid"))
+        .and_then(|v| v.as_u64());
+    let running = pid.map(|p| Path::new(&format!("/proc/{}", p)).exists()).unwrap_or(false);
+    let ipv6_disabled = fs::read_to_string("/proc/sys/net/ipv6/conf/wlan0/disable_ipv6")
+        .map(|s| s.trim() == "1")
+        .unwrap_or(false);
+    let binary_found = ctx.matter_bin.exists();
+
+    json!({
+        "running": running,
+        "binary_found": binary_found,
+        "ipv6_enabled": !ipv6_disabled,
+        "pid": pid,
+        "pairing_code": parsed.as_ref().and_then(|v| v.get("pairing_code")).cloned(),
+        "qr_text": parsed.as_ref().and_then(|v| v.get("qr_text")).cloned(),
+        "qr_svg": parsed.as_ref().and_then(|v| v.get("qr_svg")).cloned(),
+        "discriminator": parsed.as_ref().and_then(|v| v.get("discriminator")).cloned(),
+        "vendor_id": parsed.as_ref().and_then(|v| v.get("vendor_id")).cloned(),
+        "product_id": parsed.as_ref().and_then(|v| v.get("product_id")).cloned(),
+    })
+}
+
+fn stop_matter(ctx: &HttpContext) -> Result<(), String> {
+    let status_path = ctx.matter_store.join("status.json");
+    if let Ok(raw) = fs::read_to_string(&status_path) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(pid) = v.get("pid").and_then(|p| p.as_u64()) {
+                let _ = Command::new("kill").arg(pid.to_string()).status();
+                thread::sleep(Duration::from_millis(250));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn start_matter(ctx: &HttpContext) -> Result<(), String> {
+    if !ctx.matter_bin.exists() {
+        return Err(format!("matter-service binary not found at {}", ctx.matter_bin.display()));
+    }
+    let _ = stop_matter(ctx);
+    // Best-effort enable IPv6 link-local on wlan0 for Matter mDNS.
+    let _ = fs::write("/proc/sys/net/ipv6/conf/wlan0/disable_ipv6", b"0\n");
+    let _ = fs::create_dir_all(&ctx.matter_store);
+
+    let mut cmd = Command::new(&ctx.matter_bin);
+    if ctx.mock_mode {
+        cmd.arg("--mock");
+    }
+    cmd.arg("--store").arg(&ctx.matter_store);
+    let log_file = fs::File::create("/tmp/matter-service.log").ok();
+    if let Some(f) = log_file {
+        if let Ok(f2) = f.try_clone() {
+            cmd.stdout(Stdio::from(f)).stderr(Stdio::from(f2));
+        }
+    } else {
+        cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    }
+    cmd.stdin(Stdio::null());
+    cmd.spawn().map_err(|e| format!("failed to start matter-service: {}", e))?;
+
+    for _ in 0..15 {
+        thread::sleep(Duration::from_millis(200));
+        if ctx.matter_store.join("status.json").exists() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn reset_matter(ctx: &HttpContext) -> Result<(), String> {
+    let _ = stop_matter(ctx);
+    let _ = fs::remove_dir_all(&ctx.matter_store);
+    start_matter(ctx)
 }
 
 fn write_cmd(stream: &mut TcpStream, res: Result<(), String>) -> io::Result<()> {

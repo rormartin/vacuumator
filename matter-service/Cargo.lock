@@ -1212,6 +1212,7 @@ dependencies = [
  "miio-v1",
  "rand",
  "rs-matter",
+ "serde_json",
  "static_cell",
 ]
 

@@ -1,7 +1,8 @@
 use core::pin::pin;
 use std::env;
+use std::fs;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use log::info;
@@ -27,7 +28,10 @@ use rs_matter::dm::networks::eth::EthNetwork;
 use rs_matter::dm::networks::SysNetifs;
 use rs_matter::dm::{Async, Dataver, EmptyHandler, Endpoint, Node};
 use rs_matter::error::Error;
+use rs_matter::pairing::qr::{no_optional_data, CommFlowType, Qr, QrPayload};
+use rs_matter::pairing::DiscoveryCapabilities;
 use rs_matter::persist::{DirKvBlobStore, VENDOR_KEYS_START};
+use rs_matter::DevCommData;
 use rs_matter::stack::eth::PreexistingEthernet;
 use rs_matter::stack::net::std::StdNetStack;
 use rs_matter::stack::MatterStack;
@@ -138,11 +142,12 @@ fn main() -> Result<(), Error> {
         &TEST_DEV_ATT,
     ));
 
-    let mut store = DirKvBlobStore::new(store_dir);
+    let mut store = DirKvBlobStore::new(store_dir.clone());
     let crypto = default_crypto(rand::make_rng::<StdRng>(), DAC_PRIVKEY);
     let mut rand = crypto.rand()?;
 
     futures_lite::future::block_on(stack.startup(&crypto, &mut store))?;
+    write_matter_status(&store_dir);
     let kv = stack.kv(store);
 
     let run_mode = ModeHandler::new(
@@ -196,4 +201,66 @@ fn main() -> Result<(), Error> {
     ));
 
     futures_lite::future::block_on(matter)
+}
+
+fn write_matter_status(store_dir: &Path) {
+    let DevCommData::Passcode(comm_data) = TEST_DEV_COMM else {
+        return;
+    };
+    let _ = fs::create_dir_all(store_dir);
+    let pairing_code = comm_data.compute_pretty_pairing_code();
+    let payload = QrPayload::new(
+        DiscoveryCapabilities::IP,
+        CommFlowType::Standard,
+        comm_data.clone(),
+        VACUUMATOR_DEV_DET.vid,
+        VACUUMATOR_DEV_DET.pid,
+        VACUUMATOR_DEV_DET.serial_no,
+        no_optional_data,
+    );
+    let mut qr_str_buf = [0u8; 128];
+    let qr_text = payload
+        .as_str(&mut qr_str_buf)
+        .map(|(s, _)| s.to_string())
+        .unwrap_or_default();
+
+    let mut tmp = [0u8; 2048];
+    let mut out = [0u8; 2048];
+    let qr_svg = Qr::compute(&qr_text, &mut tmp, &mut out)
+        .map(|qr| render_qr_svg(&qr))
+        .unwrap_or_default();
+
+    let status = serde_json::json!({
+        "pid": std::process::id(),
+        "pairing_code": pairing_code.as_str(),
+        "qr_text": qr_text,
+        "qr_svg": qr_svg,
+        "discriminator": comm_data.discriminator,
+        "vendor_id": format!("0x{:04X}", VACUUMATOR_DEV_DET.vid),
+        "product_id": format!("0x{:04X}", VACUUMATOR_DEV_DET.pid),
+        "store_dir": store_dir.display().to_string(),
+    });
+    let _ = fs::write(
+        store_dir.join("status.json"),
+        serde_json::to_vec(&status).unwrap_or_default(),
+    );
+}
+
+fn render_qr_svg(qr: &Qr<'_>) -> String {
+    let size = qr.size() as i32;
+    let border = 2;
+    let full = size + border * 2;
+    let mut svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {0} {0}\" shape-rendering=\"crispEdges\"><rect width=\"100%\" height=\"100%\" fill=\"#fff\"/><path fill=\"#000\" d=\"",
+        full
+    );
+    for y in 0..size {
+        for x in 0..size {
+            if qr.get_module(x, y) {
+                svg.push_str(&format!("M{} {}h1v1h-1z", x + border, y + border));
+            }
+        }
+    }
+    svg.push_str("\"/></svg>");
+    svg
 }

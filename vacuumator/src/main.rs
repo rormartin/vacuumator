@@ -21,6 +21,8 @@ fn main() {
     let mut device_conf_path = PathBuf::from(DEFAULT_DEVICE_CONF_PATH);
     let mut device_token_path = PathBuf::from(DEFAULT_DEVICE_TOKEN_PATH);
     let mut spoofed_ip = "203.0.113.1".to_string();
+    let mut matter_bin = PathBuf::from("/tmp/matter-service");
+    let mut matter_store = PathBuf::from("/tmp/vacuumator-matter");
 
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -48,6 +50,16 @@ fn main() {
                     spoofed_ip = v;
                 }
             }
+            "--matter-bin" => {
+                if let Some(v) = args.next() {
+                    matter_bin = PathBuf::from(v);
+                }
+            }
+            "--matter-store" => {
+                if let Some(v) = args.next() {
+                    matter_store = PathBuf::from(v);
+                }
+            }
             "--help" | "-h" => {
                 eprintln!(
                     "Usage: vacuumator [--mock] [--listen ADDR] [--fds-listen ADDR] \
@@ -73,6 +85,9 @@ fn main() {
             map,
             cloud_secret: *b"0123456789abcdef",
             spoofed_ip: "127.0.0.1".to_string(),
+            mock_mode: true,
+            matter_bin,
+            matter_store,
         };
         if let Err(e) = serve_http(&listen, ctx) {
             eprintln!("HTTP server error: {}", e);
@@ -135,6 +150,9 @@ fn main() {
         map,
         cloud_secret: conf.cloud_secret,
         spoofed_ip,
+        mock_mode: false,
+        matter_bin,
+        matter_store,
     };
 
     let fds = fds_addr.unwrap_or_else(|| "127.0.0.1:8079".to_string());
