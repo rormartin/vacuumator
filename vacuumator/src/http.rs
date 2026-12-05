@@ -427,13 +427,32 @@ fn stop_matter(ctx: &HttpContext) -> Result<(), String> {
     Ok(())
 }
 
+fn ensure_matter_ipv6_firewall() {
+    // Allow link-local IPv6 (fe80::/10) and link-local multicast (ff02::/16) on wlan0
+    // for Matter mDNS and PASE/CASE sessions, while keeping global IPv6 DROPped.
+    let rules: &[&[&str]] = &[
+        &["INPUT", "-i", "wlan0", "-s", "fe80::/10", "-j", "ACCEPT"],
+        &["INPUT", "-i", "wlan0", "-d", "ff02::/16", "-j", "ACCEPT"],
+        &["OUTPUT", "-o", "wlan0", "-d", "fe80::/10", "-j", "ACCEPT"],
+        &["OUTPUT", "-o", "wlan0", "-d", "ff02::/16", "-j", "ACCEPT"],
+    ];
+    for rule in rules {
+        let check = Command::new("ip6tables").arg("-C").args(*rule).status();
+        if !matches!(check, Ok(s) if s.success()) {
+            let _ = Command::new("ip6tables").arg("-A").args(*rule).status();
+        }
+    }
+}
+
 fn start_matter(ctx: &HttpContext) -> Result<(), String> {
     if !ctx.matter_bin.exists() {
         return Err(format!("matter-service binary not found at {}", ctx.matter_bin.display()));
     }
     let _ = stop_matter(ctx);
-    // Best-effort enable IPv6 link-local on wlan0 for Matter mDNS.
+    // Best-effort enable IPv6 link-local and link-local-only ip6tables rules on wlan0.
     let _ = fs::write("/proc/sys/net/ipv6/conf/wlan0/disable_ipv6", b"0\n");
+    ensure_matter_ipv6_firewall();
+    thread::sleep(Duration::from_millis(250));
     let _ = fs::create_dir_all(&ctx.matter_store);
 
     let mut cmd = Command::new(&ctx.matter_bin);

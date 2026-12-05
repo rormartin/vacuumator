@@ -5,7 +5,7 @@ This document tracks unverified technical questions, missing cluster work, and l
 ## Robot Environment and Runtime Questions
 
 1. **Multicast, mDNS, and IPv6 link-local on the robot (ANSWERED)**:
-   Verified live on `wlan0` (`192.168.10.174`): `MULTICAST` is enabled (`224.0.0.1`, `ff02::1`) and IPv6 is compiled into kernel 3.4.39, but `/proc/sys/net/ipv6/conf/wlan0/disable_ipv6` is set to `1`. Run `sysctl -w net.ipv6.conf.wlan0.disable_ipv6=0` before starting `matter-service` on the robot so `wlan0` gets its `fe80::` link-local address.
+   Verified live on `wlan0` (`192.168.10.174`): `MULTICAST` is enabled (`224.0.0.1`, `ff02::1`) and IPv6 is compiled into kernel 3.4.39, but Dustfab sets `/proc/sys/net/ipv6/conf/wlan0/disable_ipv6=1` and `ip6tables` `INPUT`/`OUTPUT` to `DROP`. `vacuumator` now automatically enables `disable_ipv6=0` and adds idempotent link-local-only `ip6tables` rules (`fe80::/10` and `ff02::/16` on `wlan0`) when starting `matter-service`, keeping global IPv6 internet traffic blocked.
 2. **Free RAM during cleaning (ANSWERED)**:
    Verified live on `rockrobo.vacuum.v1` during active cleaning: **214 MB** available with Valetudo (58 MB RSS) vs **256 MB** available with `vacuumator` (< 1 MB RSS). Plenty of headroom for `rs-matter`.
 3. **Static musl binary on Ubuntu 14.04 / kernel 3.4.x (ANSWERED)**:
