@@ -171,7 +171,12 @@ fn main() -> Result<(), Error> {
         VENDOR_KEYS_START + 0x11,
         RvcCleanModeLogic::new(Arc::clone(&robot)),
     );
-    let op_state = RvcOpStateHandler::new(Dataver::new_rand(&mut rand), Arc::clone(&robot));
+    let op_state = RvcOpStateHandler::new(
+        Dataver::new_rand(&mut rand),
+        Arc::clone(&robot),
+        &run_mode,
+        &clean_mode,
+    );
 
     let handler = EmptyHandler
         .chain(

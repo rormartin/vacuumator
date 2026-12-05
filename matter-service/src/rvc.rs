@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use log::{info, warn};
 use miio_v1::{FanSpeed, RobotController, RobotState, RobotStatus};
@@ -6,15 +6,18 @@ use rs_matter::dm::clusters::decl::globals::{
     ErrorStateStructBuilder, OperationalStateStructArrayBuilder, OperationalStateStructBuilder,
 };
 use rs_matter::dm::clusters::decl::rvc_operational_state::{
-    self, ClusterHandler, CommandId, ErrorStateEnum, OperationalCommandResponseBuilder,
-    OperationalStateEnum, FULL_CLUSTER,
+    self, AttributeId, ClusterHandler, CommandId, ErrorStateEnum,
+    OperationalCommandResponseBuilder, OperationalStateEnum, FULL_CLUSTER,
 };
 use rs_matter::dm::clusters::mode::rvc_clean_mode::ModeTag as CleanTag;
 use rs_matter::dm::clusters::mode::rvc_run_mode::ModeTag as RunTag;
 use rs_matter::dm::clusters::mode::{
-    rvc_clean_mode, rvc_run_mode, Mode, ModeChangeError, ModeHooks, ModeId, ModeTag,
+    rvc_clean_mode, rvc_run_mode, Mode, ModeChangeError, ModeHandler, ModeHooks, ModeId, ModeTag,
 };
-use rs_matter::dm::{ArrayAttributeRead, Cluster, Dataver, InvokeContext, ReadContext};
+use rs_matter::dm::{
+    ArrayAttributeRead, AttrChangeNotifier, Cluster, Dataver, HandlerContext, InvokeContext,
+    ReadContext,
+};
 use rs_matter::error::{Error, ErrorCode};
 use rs_matter::tlv::{
     Nullable, NullableBuilder, TLVBuilderParent, Utf8StrArrayBuilder, Utf8StrBuilder,
@@ -205,22 +208,42 @@ const SUPPORTED_STATES: &[OperationalStateEnum] = &[
 ];
 
 /// `RvcOperationalState` (`0x0061`) cluster handler backed by `RobotController`.
-pub struct RvcOpStateHandler {
+pub struct RvcOpStateHandler<'a> {
     dataver: Dataver,
     robot: Arc<dyn RobotController>,
+    run_mode: &'a ModeHandler<RvcRunModeLogic>,
+    clean_mode: &'a ModeHandler<RvcCleanModeLogic>,
+    cached: Mutex<Option<RobotStatus>>,
 }
 
-impl RvcOpStateHandler {
-    pub fn new(dataver: Dataver, robot: Arc<dyn RobotController>) -> Self {
-        Self { dataver, robot }
+impl<'a> RvcOpStateHandler<'a> {
+    pub fn new(
+        dataver: Dataver,
+        robot: Arc<dyn RobotController>,
+        run_mode: &'a ModeHandler<RvcRunModeLogic>,
+        clean_mode: &'a ModeHandler<RvcCleanModeLogic>,
+    ) -> Self {
+        let initial = robot.status().ok();
+        Self {
+            dataver,
+            robot,
+            run_mode,
+            clean_mode,
+            cached: Mutex::new(initial),
+        }
     }
 
     fn current_status(&self) -> Option<RobotStatus> {
+        if let Ok(g) = self.cached.lock() {
+            if g.is_some() {
+                return g.clone();
+            }
+        }
         self.robot.status().ok()
     }
 }
 
-impl ClusterHandler for RvcOpStateHandler {
+impl ClusterHandler for RvcOpStateHandler<'_> {
     const CLUSTER: Cluster<'static> = RVC_OP_STATE_CLUSTER;
 
     fn dataver(&self) -> u32 {
@@ -229,6 +252,65 @@ impl ClusterHandler for RvcOpStateHandler {
 
     fn dataver_changed(&self) {
         self.dataver.changed();
+    }
+
+    fn run(
+        &self,
+        ctx: impl HandlerContext,
+    ) -> impl core::future::Future<Output = Result<(), Error>> {
+        async move {
+            let mut last_op: Option<u8> = None;
+            let mut last_err: Option<u8> = None;
+            let mut last_run: Option<ModeId> = None;
+            let mut last_clean: Option<ModeId> = None;
+
+            loop {
+                if let Ok(st) = self.robot.status() {
+                    let op = map_status_to_op_state(&st) as u8;
+                    let err = if st.error_code != 0 {
+                        ErrorStateEnum::UnableToCompleteOperation as u8
+                    } else {
+                        ErrorStateEnum::NoError as u8
+                    };
+                    let run_m = map_status_to_run_mode(&st);
+                    let clean_m = map_fan_to_clean_mode(st.fan_preset);
+
+                    if let Ok(mut g) = self.cached.lock() {
+                        *g = Some(st);
+                    }
+
+                    if last_op != Some(op) {
+                        info!("[matter] state sync: OperationalState -> {}", op);
+                        last_op = Some(op);
+                        self.dataver_changed();
+                        ctx.notify_attr_changed(
+                            RVC_ENDPOINT_ID,
+                            RVC_OP_STATE_CLUSTER.id,
+                            AttributeId::OperationalState as _,
+                        );
+                    }
+                    if last_err != Some(err) {
+                        last_err = Some(err);
+                        self.dataver_changed();
+                        ctx.notify_attr_changed(
+                            RVC_ENDPOINT_ID,
+                            RVC_OP_STATE_CLUSTER.id,
+                            AttributeId::OperationalError as _,
+                        );
+                    }
+                    if last_run != Some(run_m) {
+                        info!("[matter] state sync: RvcRunMode -> {}", run_m);
+                        last_run = Some(run_m);
+                        let _ = self.run_mode.apply_mode(run_m, RVC_ENDPOINT_ID, &ctx);
+                    }
+                    if last_clean != Some(clean_m) {
+                        last_clean = Some(clean_m);
+                        let _ = self.clean_mode.apply_mode(clean_m, RVC_ENDPOINT_ID, &ctx);
+                    }
+                }
+                embassy_time::Timer::after(embassy_time::Duration::from_secs(2)).await;
+            }
+        }
     }
 
     fn phase_list<P: TLVBuilderParent>(
@@ -377,6 +459,8 @@ impl ClusterHandler for RvcOpStateHandler {
     }
 }
 
-pub fn rvc_op_state_adapt(handler: &RvcOpStateHandler) -> rvc_operational_state::HandlerAdaptor<&RvcOpStateHandler> {
+pub fn rvc_op_state_adapt<'a>(
+    handler: &'a RvcOpStateHandler<'a>,
+) -> rvc_operational_state::HandlerAdaptor<&'a RvcOpStateHandler<'a>> {
     rvc_operational_state::HandlerAdaptor(handler)
 }
