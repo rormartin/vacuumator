@@ -120,6 +120,7 @@ $SSH "initctl reload-configuration && start valetudo"
 
 ## Related Documentation
 
+- [From Stock Robot to Vacuumator](STOCK_TO_VACUUMATOR.md)
 - [Architecture](ARCHITECTURE.md)
 - [Matter 1.6 & Google Home Guide](MATTER.md)
 - [Development Guide](DEVELOPMENT.md)
