@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 ROBOT_HOST="${ROBOT_HOST:-}"
-SSH_KEY="${SSH_KEY:-${REPO_ROOT}/backups/ssh/dustfab-vacuumator.key}"
+SSH_KEY="${SSH_KEY:-${REPO_ROOT}/backups/ssh/robot.key}"
 BACKUP_DIR=""
 DO_BACKUP=1
 DO_BUILD=0
@@ -24,7 +24,7 @@ Usage: scripts/replace-valetudo.sh --host <IP> [options]
 
 Options:
   --host <IP>                 Robot IP address (or set ROBOT_HOST)
-  --key <path>                SSH private key (default: backups/ssh/dustfab-vacuumator.key)
+  --key <path>                SSH private key (default: backups/ssh/robot.key)
   --backup-dir <dir>          Local directory for Valetudo backups
                               (default: backups/valetudo-backup-<YYYYMMDD-HHMMSS>)
   --no-backup                 Skip pulling Valetudo files before removal

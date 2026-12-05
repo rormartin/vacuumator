@@ -61,7 +61,7 @@ const VACUUMATOR_DEV_DET_BASE: BasicInfoConfig<'static> = BasicInfoConfig {
 
 fn detect_local_ipv4() -> Option<String> {
     let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
-    sock.connect("192.168.2.1:80")
+    sock.connect("192.0.2.1:80")
         .or_else(|_| sock.connect("8.8.8.8:80"))
         .ok()?;
     Some(sock.local_addr().ok()?.ip().to_string())

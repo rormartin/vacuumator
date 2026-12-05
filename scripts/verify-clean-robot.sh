@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 ROBOT_HOST="${ROBOT_HOST:-}"
-SSH_KEY="${SSH_KEY:-${REPO_ROOT}/backups/ssh/dustfab-vacuumator.key}"
+SSH_KEY="${SSH_KEY:-${REPO_ROOT}/backups/ssh/robot.key}"
 
 usage() {
     cat <<'EOF'

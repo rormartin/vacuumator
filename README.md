@@ -57,3 +57,7 @@ Vacuumator stands on the shoulders of many open-source projects and hardware res
 - **[RobotInfo](https://robotinfo.dev/detail_rockrobo.vacuum.v1_0.html)**: Detailed hardware and software documentation for `rockrobo.vacuum.v1`.
 
 See [docs/RESOURCES.md](docs/RESOURCES.md) for pinned commit hashes and verified documentation links.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

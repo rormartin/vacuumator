@@ -33,7 +33,7 @@ This guide walks through the full path from a stock Xiaomi Mi Robot Vacuum Gen1 
 4. Wait for the robot to finish updating and reboot (about 5–10 minutes).
 5. Connect the robot to your 2.4 GHz home Wi-Fi and confirm root SSH access:
    ```bash
-   ssh -i backups/ssh/your-key -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROBOT_IP>
+   ssh -i backups/ssh/robot.key -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROBOT_IP>
    ```
 
 > [!IMPORTANT]
@@ -46,7 +46,7 @@ This guide walks through the full path from a stock Xiaomi Mi Robot Vacuum Gen1 
    ```bash
    scripts/replace-valetudo.sh \
      --host <ROBOT_IP> \
-     --key backups/ssh/your-key \
+     --key backups/ssh/robot.key \
      --build \
      --enable-matter-autostart
    ```

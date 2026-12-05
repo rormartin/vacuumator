@@ -20,7 +20,7 @@ This document describes the full process to replace Valetudo with Vacuumator on 
 ## Prerequisites
 
 1. A rooted Xiaomi Mi Robot Vacuum Gen1 with SSH root access.
-2. Your SSH private key (for example, `backups/ssh/dustfab-vacuumator.key`).
+2. Your SSH private key (for example, `backups/ssh/robot.key`).
 3. Rust with the `armv7-unknown-linux-musleabihf` target installed on your workstation (see [Development Guide](DEVELOPMENT.md)).
 
 ## Automated Migration (Recommended)
@@ -29,13 +29,13 @@ Use [replace-valetudo.sh](../scripts/replace-valetudo.sh) to build, back up, dep
 
 1. Run a dry run first to review the planned actions:
    ```bash
-   scripts/replace-valetudo.sh --host <ROBOT_IP> --key backups/ssh/dustfab-vacuumator.key --dry-run
+   scripts/replace-valetudo.sh --host <ROBOT_IP> --key backups/ssh/robot.key --dry-run
    ```
 2. Run the full migration (add `--build` if you have not built the ARMv7 binaries yet, and `--enable-matter-autostart` to start Matter on boot):
    ```bash
    scripts/replace-valetudo.sh \
      --host <ROBOT_IP> \
-     --key backups/ssh/dustfab-vacuumator.key \
+     --key backups/ssh/robot.key \
      --build \
      --enable-matter-autostart
    ```
@@ -54,7 +54,7 @@ Use these steps if you want to run the migration manually.
 2. Back up Valetudo and system files from the robot to your workstation:
    ```bash
    mkdir -p backups/valetudo-manual
-   SSH="ssh -i backups/ssh/dustfab-vacuumator.key -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROBOT_IP>"
+   SSH="ssh -i backups/ssh/robot.key -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROBOT_IP>"
    for f in /usr/local/bin/valetudo /etc/init/valetudo.conf /mnt/data/valetudo_config.json /etc/hosts /etc/rc.local /etc/motd; do
      $SSH "test -f '$f' && cat '$f'" > "backups/valetudo-manual/$(basename "$f")" || true
    done
@@ -87,7 +87,7 @@ Use these steps if you want to run the migration manually.
 Run [verify-clean-robot.sh](../scripts/verify-clean-robot.sh) at any time to confirm that zero Valetudo traces exist and Vacuumator is healthy:
 
 ```bash
-scripts/verify-clean-robot.sh --host <ROBOT_IP> --key backups/ssh/dustfab-vacuumator.key
+scripts/verify-clean-robot.sh --host <ROBOT_IP> --key backups/ssh/robot.key
 ```
 
 The audit confirms:
@@ -107,7 +107,7 @@ To restore Valetudo from a local backup directory (for example, `backups/valetud
 
 ```bash
 BACKUP="backups/valetudo-backup-<timestamp>"
-SSH="ssh -i backups/ssh/dustfab-vacuumator.key -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROBOT_IP>"
+SSH="ssh -i backups/ssh/robot.key -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROBOT_IP>"
 $SSH "stop vacuumator || true; killall matter-service vacuumator || true; rm -f /etc/init/vacuumator.conf /usr/local/bin/vacuumator /usr/local/bin/matter-service"
 $SSH "cat > /usr/local/bin/valetudo && chmod 0755 /usr/local/bin/valetudo" < "$BACKUP/valetudo"
 $SSH "cat > /etc/init/valetudo.conf && chmod 0644 /etc/init/valetudo.conf" < "$BACKUP/valetudo.conf"
