@@ -1,6 +1,6 @@
 use miio_v1::{
-    build_gslb_response, parse_rrmap, px_to_mm, ConsumableKind, DndConfig, FanSpeed, MapData,
-    RobotController, ZoneRect, DUMMYCLOUD_PORT,
+    build_gslb_response, md5_hex, parse_rrmap, px_to_mm, ConsumableKind, DndConfig, FanSpeed,
+    MapData, RobotController, ZoneRect, DUMMYCLOUD_PORT,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -93,6 +93,19 @@ struct WifiReq {
     password: String,
 }
 
+#[derive(Deserialize)]
+struct VoiceInstallReq {
+    #[serde(default = "default_voice_sid")]
+    sid: u32,
+    default_lang: Option<String>,
+    url: Option<String>,
+    md5: Option<String>,
+}
+
+fn default_voice_sid() -> u32 {
+    10000
+}
+
 /// Start a blocking HTTP/1.1 server loop on `bind_addr`.
 pub fn serve_http(bind_addr: &str, ctx: HttpContext) -> io::Result<()> {
     let listener = TcpListener::bind(bind_addr)?;
@@ -156,7 +169,7 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
     }
 
     let mut body = Vec::new();
-    if content_len > 0 && content_len <= 4 * 1024 * 1024 {
+    if content_len > 0 && content_len <= 16 * 1024 * 1024 {
         body.reserve(content_len.min(65536));
         let mut limited = reader.take(content_len as u64);
         limited.read_to_end(&mut body)?;
@@ -225,6 +238,7 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
             Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
         },
         ("POST", "/api/control/start") => write_cmd(&mut stream, ctx.robot.start()),
+        ("POST", "/api/control/spot") => write_cmd(&mut stream, ctx.robot.spot()),
         ("POST", "/api/control/pause") => write_cmd(&mut stream, ctx.robot.pause()),
         ("POST", "/api/control/stop") => write_cmd(&mut stream, ctx.robot.stop()),
         ("POST", "/api/control/home") => write_cmd(&mut stream, ctx.robot.home()),
@@ -320,6 +334,73 @@ fn handle_connection(mut stream: TcpStream, ctx: &HttpContext) -> io::Result<()>
             Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
         },
         ("GET", "/api/sysinfo") => write_json(&mut stream, "200 OK", &read_sysinfo()),
+        ("GET", "/api/wifi") => write_json(&mut stream, "200 OK", &read_wifi_status(ctx)),
+        ("GET", "/api/wifi/scan") => write_json(&mut stream, "200 OK", &scan_wifi_networks(ctx)),
+        ("GET", "/api/voice") => {
+            let current = ctx.robot.voice_info().ok();
+            let progress = ctx.robot.voice_progress().ok();
+            write_json(
+                &mut stream,
+                "200 OK",
+                &json!({
+                    "current": current,
+                    "progress": progress,
+                    "catalog": voice_catalog(),
+                }),
+            )
+        }
+        ("GET", "/api/voice/progress") => match ctx.robot.voice_progress() {
+            Ok(p) => write_json(&mut stream, "200 OK", &serde_json::to_value(p).unwrap()),
+            Err(e) => write_json(&mut stream, "502 Bad Gateway", &json!({ "error": e })),
+        },
+        ("POST", "/api/voice/install") => match serde_json::from_slice::<VoiceInstallReq>(&body) {
+            Ok(req) => write_cmd(
+                &mut stream,
+                ctx.robot.install_voice_pack(
+                    req.url.as_deref(),
+                    req.md5.as_deref(),
+                    req.sid,
+                    req.default_lang.as_deref(),
+                ),
+            ),
+            Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "error": e.to_string() })),
+        },
+        ("POST", "/api/voice/upload") => {
+            if body.is_empty() {
+                write_json(&mut stream, "400 Bad Request", &json!({ "error": "empty voice pack file" }))
+            } else {
+                let pkg_path = "/tmp/vacuumator-voicepack.pkg";
+                let hash = md5_hex(&body);
+                match fs::write(pkg_path, &body) {
+                    Ok(()) => {
+                        let res = ctx.robot.install_voice_pack(
+                            Some("http://127.0.0.1/api/voice/pkg"),
+                            Some(&hash),
+                            10000,
+                            None,
+                        );
+                        write_cmd(&mut stream, res)
+                    }
+                    Err(e) => write_json(&mut stream, "500 Internal Server Error", &json!({ "error": e.to_string() })),
+                }
+            }
+        }
+        ("GET", "/api/voice/pkg") => match fs::read("/tmp/vacuumator-voicepack.pkg") {
+            Ok(bytes) => write_response(&mut stream, "200 OK", "application/octet-stream", &bytes),
+            Err(_) => write_json(&mut stream, "404 Not Found", &json!({ "error": "no uploaded voice pack" })),
+        },
+        ("POST", "/api/reboot") => {
+            if ctx.mock_mode {
+                write_json(&mut stream, "200 OK", &json!({ "ok": true, "mock": true }))
+            } else {
+                let res = write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+                thread::spawn(|| {
+                    thread::sleep(Duration::from_millis(500));
+                    let _ = Command::new("reboot").status();
+                });
+                res
+            }
+        }
         ("GET", "/api/matter") => write_json(&mut stream, "200 OK", &read_matter_status(ctx)),
         ("POST", "/api/matter/start") => write_cmd(&mut stream, start_matter(ctx)),
         ("POST", "/api/matter/stop") => write_cmd(&mut stream, stop_matter(ctx)),
@@ -375,11 +456,199 @@ fn read_sysinfo() -> serde_json::Value {
         .map(|v| v as u64)
         .unwrap_or(0);
 
+    let clock = Command::new("date")
+        .arg("+%Y-%m-%d %H:%M:%S %Z")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+
     json!({
+        "version": env!("VACUUMATOR_BUILD_VERSION"),
         "mem_total_mb": mem_total_kb / 1024,
         "mem_free_mb": if mem_avail_kb > 0 { mem_avail_kb / 1024 } else { mem_free_kb / 1024 },
         "uptime_sec": uptime_sec,
+        "clock": clock,
     })
+}
+
+fn voice_catalog() -> serde_json::Value {
+    json!([
+        {
+            "id": "stock_en",
+            "name": "English (Stock Default)",
+            "kind": "builtin",
+            "sid": 3,
+            "default_lang": "en",
+            "note": "Built into robot firmware (offline)"
+        },
+        {
+            "id": "stock_prc",
+            "name": "Chinese Mandarin (Stock Default)",
+            "kind": "builtin",
+            "sid": 1,
+            "default_lang": "prc",
+            "note": "Built into robot firmware (offline)"
+        },
+        {
+            "id": "stock_tw",
+            "name": "Chinese Traditional (Stock Default)",
+            "kind": "builtin",
+            "sid": 2,
+            "default_lang": "tw",
+            "note": "Built into robot firmware (offline)"
+        },
+        {
+            "id": "community_phil",
+            "name": "English — Phil (British Butler)",
+            "kind": "url",
+            "sid": 10000,
+            "url": "https://raw.githubusercontent.com/fredless/RoborockVoicePacks/master/Phil/en_phil.pkg",
+            "note": "Community .pkg from fredless/RoborockVoicePacks"
+        }
+    ])
+}
+
+fn read_wifi_status(ctx: &HttpContext) -> serde_json::Value {
+    if ctx.mock_mode {
+        return json!({
+            "ssid": "HomeWiFi-2.4G",
+            "ip": "192.168.1.42",
+            "bssid": "aa:bb:cc:dd:ee:ff",
+            "security": "WPA2-PSK",
+            "state": "COMPLETED",
+            "link_quality": 74,
+            "signal_level": -56
+        });
+    }
+    let mut ssid = String::new();
+    let mut ip = String::new();
+    let mut bssid = String::new();
+    let mut security = String::new();
+    let mut state = String::new();
+
+    if let Ok(out) = Command::new("/sbin/wpa_cli")
+        .args(["-i", "wlan0", "status"])
+        .output()
+        .or_else(|_| Command::new("wpa_cli").args(["-i", "wlan0", "status"]).output())
+    {
+        if let Ok(text) = String::from_utf8(out.stdout) {
+            for line in text.lines() {
+                if let Some((k, v)) = line.split_once('=') {
+                    match k.trim() {
+                        "ssid" => ssid = v.trim().to_string(),
+                        "ip_address" => ip = v.trim().to_string(),
+                        "bssid" => bssid = v.trim().to_string(),
+                        "key_mgmt" => security = v.trim().to_string(),
+                        "wpa_state" => state = v.trim().to_string(),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    let mut link_quality: Option<i32> = None;
+    let mut signal_level: Option<i32> = None;
+    if let Ok(wireless) = fs::read_to_string("/proc/net/wireless") {
+        for line in wireless.lines() {
+            if line.trim_start().starts_with("wlan0:") {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() >= 4 {
+                    link_quality = parts[2].trim_end_matches('.').parse::<i32>().ok();
+                    signal_level = parts[3].trim_end_matches('.').parse::<i32>().ok();
+                }
+            }
+        }
+    }
+
+    json!({
+        "ssid": ssid,
+        "ip": ip,
+        "bssid": bssid,
+        "security": security,
+        "state": state,
+        "link_quality": link_quality,
+        "signal_level": signal_level,
+    })
+}
+
+fn scan_wifi_networks(ctx: &HttpContext) -> serde_json::Value {
+    if ctx.mock_mode {
+        return json!([
+            { "ssid": "HomeWiFi-2.4G", "signal": -52, "freq": 2437, "security": "WPA2-PSK" },
+            { "ssid": "Guest-IoT", "signal": -67, "freq": 2412, "security": "WPA2-PSK" },
+            { "ssid": "NeighborNet", "signal": -81, "freq": 2462, "security": "WPA2-PSK" }
+        ]);
+    }
+    let _ = Command::new("/sbin/wpa_cli")
+        .args(["-i", "wlan0", "scan"])
+        .output()
+        .or_else(|_| Command::new("wpa_cli").args(["-i", "wlan0", "scan"]).output());
+    thread::sleep(Duration::from_millis(1200));
+
+    let out = Command::new("/sbin/wpa_cli")
+        .args(["-i", "wlan0", "scan_results"])
+        .output()
+        .or_else(|_| {
+            Command::new("wpa_cli")
+                .args(["-i", "wlan0", "scan_results"])
+                .output()
+        });
+
+    let mut best: std::collections::HashMap<String, (i32, u32, String)> =
+        std::collections::HashMap::new();
+    if let Ok(o) = out {
+        if let Ok(text) = String::from_utf8(o.stdout) {
+            for line in text.lines().skip(1) {
+                let cols: Vec<&str> = line.split('\t').collect();
+                if cols.len() >= 5 {
+                    let freq: u32 = cols[1].trim().parse().unwrap_or(0);
+                    let signal: i32 = cols[2].trim().parse().unwrap_or(-100);
+                    let flags = cols[3].trim();
+                    let ssid = cols[4].trim();
+                    if ssid.is_empty() || ssid.starts_with("\\x00") {
+                        continue;
+                    }
+                    let security = if flags.contains("WPA2") {
+                        "WPA2"
+                    } else if flags.contains("WPA") {
+                        "WPA"
+                    } else if flags.contains("WEP") {
+                        "WEP"
+                    } else {
+                        "Open"
+                    }
+                    .to_string();
+                    match best.get(ssid) {
+                        Some((prev_sig, _, _)) if *prev_sig >= signal => {}
+                        _ => {
+                            best.insert(ssid.to_string(), (signal, freq, security));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut list: Vec<(String, i32, u32, String)> = best
+        .into_iter()
+        .map(|(ssid, (sig, freq, sec))| (ssid, sig, freq, sec))
+        .collect();
+    list.sort_by(|a, b| b.1.cmp(&a.1));
+    let arr: Vec<serde_json::Value> = list
+        .into_iter()
+        .map(|(ssid, signal, freq, security)| {
+            json!({
+                "ssid": ssid,
+                "signal": signal,
+                "freq": freq,
+                "security": security,
+            })
+        })
+        .collect();
+    json!(arr)
 }
 
 fn is_matter_pid_alive(pid: u64) -> bool {

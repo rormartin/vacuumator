@@ -27,10 +27,9 @@ pub const RVC_ENDPOINT_ID: u16 = 1;
 pub const RUN_MODE_IDLE: ModeId = 1;
 pub const RUN_MODE_CLEANING: ModeId = 2;
 
-pub const CLEAN_MODE_MIN: ModeId = 5;
-pub const CLEAN_MODE_LOW: ModeId = 6;
-pub const CLEAN_MODE_MEDIUM: ModeId = 7;
-pub const CLEAN_MODE_HIGH: ModeId = 8;
+pub const CLEAN_MODE_QUIET: ModeId = 6;
+pub const CLEAN_MODE_BALANCED: ModeId = 7;
+pub const CLEAN_MODE_TURBO: ModeId = 8;
 pub const CLEAN_MODE_MAX: ModeId = 9;
 
 const RUN_MODES: &[Mode<RunTag>] = &[
@@ -44,15 +43,7 @@ const RUN_MODES: &[Mode<RunTag>] = &[
 
 const CLEAN_MODES: &[Mode<CleanTag>] = &[
     Mode::new(
-        CLEAN_MODE_MIN,
-        "Whisper",
-        &[
-            ModeTag::Standard(CleanTag::Vacuum),
-            ModeTag::manufacturer(0xFFF1, 0x8001),
-        ],
-    ),
-    Mode::new(
-        CLEAN_MODE_LOW,
+        CLEAN_MODE_QUIET,
         "Quiet",
         &[
             ModeTag::Standard(CleanTag::Vacuum),
@@ -60,7 +51,7 @@ const CLEAN_MODES: &[Mode<CleanTag>] = &[
         ],
     ),
     Mode::new(
-        CLEAN_MODE_MEDIUM,
+        CLEAN_MODE_BALANCED,
         "Balanced",
         &[
             ModeTag::Standard(CleanTag::Vacuum),
@@ -68,7 +59,7 @@ const CLEAN_MODES: &[Mode<CleanTag>] = &[
         ],
     ),
     Mode::new(
-        CLEAN_MODE_HIGH,
+        CLEAN_MODE_TURBO,
         "Turbo",
         &[
             ModeTag::Standard(CleanTag::Vacuum),
@@ -97,20 +88,18 @@ pub fn map_status_to_run_mode(status: &RobotStatus) -> ModeId {
 
 pub fn map_fan_to_clean_mode(speed: FanSpeed) -> ModeId {
     match speed {
-        FanSpeed::Min => CLEAN_MODE_MIN,
-        FanSpeed::Low => CLEAN_MODE_LOW,
-        FanSpeed::Medium => CLEAN_MODE_MEDIUM,
-        FanSpeed::High => CLEAN_MODE_HIGH,
+        FanSpeed::Quiet => CLEAN_MODE_QUIET,
+        FanSpeed::Balanced => CLEAN_MODE_BALANCED,
+        FanSpeed::Turbo => CLEAN_MODE_TURBO,
         FanSpeed::Max => CLEAN_MODE_MAX,
     }
 }
 
 pub fn map_clean_mode_to_fan(mode: ModeId) -> Option<FanSpeed> {
     match mode {
-        CLEAN_MODE_MIN => Some(FanSpeed::Min),
-        CLEAN_MODE_LOW => Some(FanSpeed::Low),
-        CLEAN_MODE_MEDIUM => Some(FanSpeed::Medium),
-        CLEAN_MODE_HIGH => Some(FanSpeed::High),
+        CLEAN_MODE_QUIET => Some(FanSpeed::Quiet),
+        CLEAN_MODE_BALANCED => Some(FanSpeed::Balanced),
+        CLEAN_MODE_TURBO => Some(FanSpeed::Turbo),
         CLEAN_MODE_MAX => Some(FanSpeed::Max),
         _ => None,
     }
@@ -187,7 +176,7 @@ impl RvcCleanModeLogic {
 impl ModeHooks for RvcCleanModeLogic {
     const CLUSTER: Cluster<'static> = rvc_clean_mode::CLUSTER;
     type ModeTag = CleanTag;
-    const CURRENT_MODE: ModeId = CLEAN_MODE_MEDIUM;
+    const CURRENT_MODE: ModeId = CLEAN_MODE_BALANCED;
 
     fn supported_modes(&self) -> &[Mode<'_, CleanTag>] {
         CLEAN_MODES

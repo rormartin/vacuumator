@@ -161,8 +161,8 @@ fn main() -> Result<(), Error> {
     };
 
     let sw_ver_str: &'static str = match detect_local_ipv4() {
-        Some(ip) => Box::leak(format!("{} (http://{})", env!("CARGO_PKG_VERSION"), ip).into_boxed_str()),
-        None => env!("CARGO_PKG_VERSION"),
+        Some(ip) => Box::leak(format!("{} (http://{})", env!("VACUUMATOR_BUILD_VERSION"), ip).into_boxed_str()),
+        None => env!("VACUUMATOR_BUILD_VERSION"),
     };
     let dev_det: &'static BasicInfoConfig<'static> = Box::leak(Box::new(BasicInfoConfig {
         sw_ver_str,

@@ -190,13 +190,19 @@
   <!-- MAP & CONTROL SECTION -->
   <section id="tab-map" class="tab active">
     <div class="card">
-      <div class="row" style="justify-content:space-between;margin-bottom:0.6rem;">
+      <div class="row" style="justify-content:space-between;margin-bottom:0.5rem;">
         <div class="row">
           <button class="btn selected" data-mode="view" onclick="setMapMode('view')">View</button>
           <button class="btn" data-mode="goto" onclick="setMapMode('goto')">Go-To</button>
           <button class="btn" data-mode="zone" onclick="setMapMode('zone')">Zone</button>
         </div>
         <button class="btn" onclick="pollMap()">Refresh Map</button>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-bottom:0.55rem;">
+        <button class="btn" style="min-height:36px;padding:0.3rem 0.65rem;" onclick="zoomMap(0.8)" aria-label="Zoom out">−</button>
+        <button class="btn" style="min-height:36px;padding:0.3rem 0.65rem;" onclick="zoomMap(1.25)" aria-label="Zoom in">+</button>
+        <button class="btn" style="min-height:36px;padding:0.3rem 0.65rem;" onclick="rotateMap()">↻ 90°</button>
+        <button class="btn" style="min-height:36px;padding:0.3rem 0.65rem;" onclick="resetMapView()">Reset</button>
       </div>
       <div class="map-box">
         <canvas id="mapCanvas"></canvas>
@@ -222,6 +228,7 @@
       <h2>Controls</h2>
       <div class="btn-grid">
         <button class="btn primary" onclick="postCmd('/api/control/start')">Start</button>
+        <button class="btn" onclick="postCmd('/api/control/spot')">Spot</button>
         <button class="btn" onclick="postCmd('/api/control/pause')">Pause</button>
         <button class="btn" onclick="postCmd('/api/control/stop')">Stop</button>
         <button class="btn" onclick="postCmd('/api/control/home')">Home</button>
@@ -229,10 +236,9 @@
       </div>
       <h2 style="margin-top:0.9rem;">Fan Speed</h2>
       <div class="btn-grid" id="fan-btns">
-        <button class="btn" data-fan="min" onclick="postCmd('/api/fan/min')">Whisper</button>
-        <button class="btn" data-fan="low" onclick="postCmd('/api/fan/low')">Quiet</button>
-        <button class="btn" data-fan="medium" onclick="postCmd('/api/fan/medium')">Balanced</button>
-        <button class="btn" data-fan="high" onclick="postCmd('/api/fan/high')">Turbo</button>
+        <button class="btn" data-fan="quiet" onclick="postCmd('/api/fan/quiet')">Quiet</button>
+        <button class="btn" data-fan="balanced" onclick="postCmd('/api/fan/balanced')">Balanced</button>
+        <button class="btn" data-fan="turbo" onclick="postCmd('/api/fan/turbo')">Turbo</button>
         <button class="btn" data-fan="max" onclick="postCmd('/api/fan/max')">Max</button>
       </div>
     </div>
@@ -265,6 +271,7 @@
   <section id="tab-schedules" class="tab">
     <div class="card">
       <h2>Scheduled Runs (Firmware Timers)</h2>
+      <div class="stat-lbl" style="margin-bottom:0.6rem;">Robot Clock: <strong id="sched-clock" style="color:var(--text);">—</strong></div>
       <div id="timer-list"><div class="stat-lbl">Loading...</div></div>
     </div>
     <div class="card">
@@ -374,7 +381,42 @@
     </div>
 
     <div class="card">
-      <h2>Wi-Fi Network (2.4 GHz Only)</h2>
+      <h2>Voice Pack</h2>
+      <div class="row" style="justify-content:space-between;margin-bottom:0.65rem;">
+        <div><div class="stat-lbl">Current Voice</div><div class="stat-val" id="voice-cur">—</div></div>
+        <span class="pill" id="voice-prog">idle</span>
+      </div>
+      <div style="margin-bottom:0.6rem;">
+        <select id="voice-select" style="width:100%;" onchange="onVoiceSelectChange()"></select>
+        <div class="stat-lbl" id="voice-note" style="margin-top:0.35rem;"></div>
+      </div>
+      <div id="voice-custom-url" style="display:none;margin-bottom:0.6rem;">
+        <div class="grid2">
+          <input type="text" id="voice-url" placeholder="https://.../voice.pkg" autocomplete="off">
+          <input type="text" id="voice-md5" placeholder="MD5 checksum (optional)" autocomplete="off">
+        </div>
+      </div>
+      <div id="voice-upload-box" style="display:none;margin-bottom:0.6rem;">
+        <input type="file" id="voice-file" accept=".pkg" style="width:100%;">
+        <div class="stat-lbl" style="margin-top:0.3rem;">Uploads a local .pkg file directly from your browser (works offline).</div>
+      </div>
+      <div class="row">
+        <button class="btn primary" onclick="installVoice()">Install Voice Pack</button>
+        <button class="btn" onclick="loadVoice()">Refresh</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:0.6rem;">
+        <h2 style="margin:0;">Wi-Fi Network (2.4 GHz Only)</h2>
+        <button class="btn" onclick="scanWifi()">Scan 2.4 GHz</button>
+      </div>
+      <div class="grid3" style="margin-bottom:0.7rem;padding-bottom:0.65rem;border-bottom:1px solid var(--border);">
+        <div><div class="stat-lbl">Connected SSID</div><div class="stat-val" id="wifi-cur-ssid">—</div></div>
+        <div><div class="stat-lbl">IP Address</div><div class="stat-val" id="wifi-cur-ip">—</div></div>
+        <div><div class="stat-lbl">Signal</div><div class="stat-val" id="wifi-cur-sig">—</div></div>
+      </div>
+      <div id="wifi-scan-list" style="display:none;margin-bottom:0.7rem;border-bottom:1px solid var(--border);padding-bottom:0.5rem;"></div>
       <div class="grid2" style="margin-bottom:0.6rem;">
         <input type="text" id="wifi-ssid" placeholder="Wi-Fi SSID" autocomplete="off">
         <input type="password" id="wifi-pass" placeholder="WPA2 Password" autocomplete="off">
@@ -401,9 +443,15 @@
         <div><div class="stat-lbl">Total Time</div><div class="stat-val" id="st-time">—</div></div>
         <div><div class="stat-lbl">Cleanups</div><div class="stat-val" id="st-count">—</div></div>
       </div>
-      <div class="grid2" style="border-top:1px solid var(--border);padding-top:0.6rem;">
+      <div class="grid2" style="border-top:1px solid var(--border);padding-top:0.6rem;margin-bottom:0.65rem;">
         <div><div class="stat-lbl">Free / Total RAM</div><div class="stat-val" id="sys-ram">—</div></div>
         <div><div class="stat-lbl">Uptime</div><div class="stat-val" id="sys-up">—</div></div>
+        <div><div class="stat-lbl">Robot Clock</div><div class="stat-val" id="sys-clock">—</div></div>
+        <div><div class="stat-lbl">Vacuumator Version</div><div class="stat-val" id="sys-ver">—</div></div>
+      </div>
+      <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding-top:0.65rem;">
+        <a href="https://github.com/rormartin/vacuumator/releases" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;font-size:0.9rem;text-decoration:none;">Check GitHub Releases ↗</a>
+        <button class="btn danger" onclick="rebootRobot()">Reboot Robot</button>
       </div>
     </div>
   </section>
@@ -418,7 +466,16 @@ let mapMode = 'view';
 let zones = [];
 let dragStart = null;
 let dragCurr = null;
-let viewTransform = { scale: 1, ox: 0, oy: 0 };
+let viewTransform = { scale: 1, ox: 0, oy: 0, cw: 0, ch: 0 };
+let mapZoom = 1;
+let mapPanX = 0;
+let mapPanY = 0;
+let mapRotDeg = 0;
+let panActive = false;
+let panLastX = 0;
+let panLastY = 0;
+let activePointers = new Map();
+let pinchLastDist = 0;
 
 function toast(msg) {
   const el = $('toast');
@@ -443,10 +500,10 @@ function selectSection(tabName, title) {
   closeDrawer();
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (tabName === 'map') drawMap();
-  if (tabName === 'schedules') loadTimers();
+  if (tabName === 'schedules') { loadTimers(); loadSysinfo(); }
   if (tabName === 'history') loadHistory();
   if (tabName === 'consumables') loadConsumables();
-  if (tabName === 'settings') { loadMatter(); loadSettings(); loadStats(); loadSysinfo(); }
+  if (tabName === 'settings') { loadMatter(); loadSettings(); loadVoice(); loadWifi(); loadStats(); loadSysinfo(); }
 }
 
 document.querySelectorAll('[data-tab]').forEach(btn => {
@@ -471,7 +528,7 @@ async function postCmd(url, body = null) {
   } catch (e) { toast('Failed: ' + e); }
 }
 
-const FAN_LABELS = { min: 'Whisper', low: 'Quiet', medium: 'Balanced', high: 'Turbo', max: 'Max' };
+const FAN_LABELS = { quiet: 'Quiet', balanced: 'Balanced', turbo: 'Turbo', max: 'Max' };
 const ACTIVE_MAP_STATES = new Set([
   'cleaning', 'spot_cleaning', 'zone_cleaning', 'segment_cleaning',
   'returning', 'moving', 'manual_control'
@@ -555,6 +612,22 @@ async function pollMap() {
   }
 }
 
+function zoomMap(factor) {
+  mapZoom = Math.min(5, Math.max(0.6, mapZoom * factor));
+  drawMap();
+}
+function rotateMap() {
+  mapRotDeg = (mapRotDeg + 90) % 360;
+  drawMap();
+}
+function resetMapView() {
+  mapZoom = 1;
+  mapPanX = 0;
+  mapPanY = 0;
+  mapRotDeg = 0;
+  drawMap();
+}
+
 function drawMap() {
   const canvas = $('mapCanvas');
   const rect = canvas.getBoundingClientRect();
@@ -575,13 +648,22 @@ function drawMap() {
   }
 
   const pad = 16;
+  const rotSwap = (mapRotDeg % 180) !== 0;
+  const effW = rotSwap ? mapData.height : mapData.width;
+  const effH = rotSwap ? mapData.width : mapData.height;
   const scale = Math.min(
-    (canvas.width - pad * 2) / mapData.width,
-    (canvas.height - pad * 2) / mapData.height
+    (canvas.width - pad * 2) / effW,
+    (canvas.height - pad * 2) / effH
   );
   const ox = (canvas.width - mapData.width * scale) / 2;
   const oy = (canvas.height - mapData.height * scale) / 2;
-  viewTransform = { scale, ox, oy };
+  viewTransform = { scale, ox, oy, cw: canvas.width, ch: canvas.height };
+
+  ctx.save();
+  ctx.translate(canvas.width / 2 + mapPanX, canvas.height / 2 + mapPanY);
+  ctx.rotate(mapRotDeg * Math.PI / 180);
+  ctx.scale(mapZoom, mapZoom);
+  ctx.translate(-canvas.width / 2, -canvas.height / 2);
 
   const toCanvas = (px, py) => [
     ox + (px - mapData.left) * scale,
@@ -653,21 +735,51 @@ function drawMap() {
   if (dragStart && dragCurr) {
     drawRect({ x1_px: dragStart.x, y1_px: dragStart.y, x2_px: dragCurr.x, y2_px: dragCurr.y }, 'rgba(56,189,248,0.12)');
   }
+  ctx.restore();
 }
 
 function eventToMapPx(ev) {
   const rect = $('mapCanvas').getBoundingClientRect();
-  const cx = ev.clientX - rect.left;
-  const cy = ev.clientY - rect.top;
+  const sx = ev.clientX - rect.left;
+  const sy = ev.clientY - rect.top;
+  const halfW = viewTransform.cw / 2;
+  const halfH = viewTransform.ch / 2;
+  const dx = sx - (halfW + mapPanX);
+  const dy = sy - (halfH + mapPanY);
+  const rad = -mapRotDeg * Math.PI / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const rx = (dx * cos - dy * sin) / mapZoom + halfW;
+  const ry = (dx * sin + dy * cos) / mapZoom + halfH;
   return {
-    x: mapData.left + (cx - viewTransform.ox) / viewTransform.scale,
-    y: mapData.top + (cy - viewTransform.oy) / viewTransform.scale
+    x: mapData.left + (rx - viewTransform.ox) / viewTransform.scale,
+    y: mapData.top + (ry - viewTransform.oy) / viewTransform.scale
   };
 }
 
 const canvasEl = $('mapCanvas');
+canvasEl.addEventListener('wheel', ev => {
+  if (!mapData) return;
+  ev.preventDefault();
+  zoomMap(ev.deltaY < 0 ? 1.15 : 0.87);
+}, { passive: false });
 canvasEl.addEventListener('pointerdown', ev => {
   if (!mapData) return;
+  activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (activePointers.size === 2) {
+    const pts = Array.from(activePointers.values());
+    pinchLastDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    panActive = false;
+    dragStart = null;
+    return;
+  }
+  if (mapMode === 'view') {
+    try { canvasEl.setPointerCapture(ev.pointerId); } catch (_) {}
+    panActive = true;
+    panLastX = ev.clientX;
+    panLastY = ev.clientY;
+    return;
+  }
   const pt = eventToMapPx(ev);
   if (mapMode === 'goto') {
     postCmd('/api/goto', { x_px: pt.x, y_px: pt.y }).then(loadMap);
@@ -678,12 +790,39 @@ canvasEl.addEventListener('pointerdown', ev => {
   }
 });
 canvasEl.addEventListener('pointermove', ev => {
-  if (mapMode === 'zone' && dragStart && mapData) {
+  if (!mapData) return;
+  if (activePointers.has(ev.pointerId)) {
+    activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  }
+  if (activePointers.size === 2) {
+    const pts = Array.from(activePointers.values());
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (pinchLastDist > 0 && dist > 0) {
+      zoomMap(dist / pinchLastDist);
+    }
+    pinchLastDist = dist;
+    return;
+  }
+  if (mapMode === 'view' && panActive) {
+    mapPanX += ev.clientX - panLastX;
+    mapPanY += ev.clientY - panLastY;
+    panLastX = ev.clientX;
+    panLastY = ev.clientY;
+    drawMap();
+    return;
+  }
+  if (mapMode === 'zone' && dragStart) {
     dragCurr = eventToMapPx(ev);
     drawMap();
   }
 });
 function finishZoneDrag(ev) {
+  activePointers.delete(ev.pointerId);
+  if (activePointers.size < 2) pinchLastDist = 0;
+  if (panActive) {
+    panActive = false;
+    try { canvasEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+  }
   if (mapMode === 'zone' && dragStart && dragCurr) {
     try { canvasEl.releasePointerCapture(ev.pointerId); } catch (_) {}
     if (Math.abs(dragCurr.x - dragStart.x) > 2 && Math.abs(dragCurr.y - dragStart.y) > 2) {
@@ -989,12 +1128,167 @@ async function loadStats() {
   $('st-time').textContent = Math.round(s.total_time_sec / 3600) + ' h';
   $('st-count').textContent = s.total_count;
 }
+let voiceCatalog = [];
+async function loadVoice() {
+  try {
+    const v = await apiJson('/api/voice');
+    if (v.current) {
+      $('voice-cur').textContent = (v.current.language || 'unknown').toUpperCase() + ' (sid ' + v.current.sid_in_use + ')';
+    }
+    if (v.progress) {
+      $('voice-prog').textContent = v.progress.status === 'downloading'
+        ? ('Downloading ' + v.progress.progress + '%')
+        : v.progress.status;
+    }
+    voiceCatalog = Array.isArray(v.catalog) ? v.catalog : [];
+    const sel = $('voice-select');
+    const prev = sel.value;
+    sel.textContent = '';
+    voiceCatalog.forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.name;
+      sel.appendChild(opt);
+    });
+    const optUrl = document.createElement('option');
+    optUrl.value = '__custom_url__';
+    optUrl.textContent = 'Custom .pkg URL...';
+    sel.appendChild(optUrl);
+    const optFile = document.createElement('option');
+    optFile.value = '__upload_pkg__';
+    optFile.textContent = 'Upload local .pkg file (offline)...';
+    sel.appendChild(optFile);
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+    onVoiceSelectChange();
+  } catch (_) {}
+}
+function onVoiceSelectChange() {
+  const val = $('voice-select').value;
+  $('voice-custom-url').style.display = val === '__custom_url__' ? 'block' : 'none';
+  $('voice-upload-box').style.display = val === '__upload_pkg__' ? 'block' : 'none';
+  const entry = voiceCatalog.find(c => c.id === val);
+  $('voice-note').textContent = entry ? (entry.note || '') : '';
+}
+async function pollVoiceProgress() {
+  for (let i = 0; i < 20; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try {
+      const p = await apiJson('/api/voice/progress');
+      $('voice-prog').textContent = p.status === 'downloading' ? ('Downloading ' + p.progress + '%') : p.status;
+      if (p.status === 'installed' || p.status === 'idle' || p.status === 'error' || p.status === 'download_failed' || p.status === 'disk_full') {
+        loadVoice();
+        break;
+      }
+    } catch (_) { break; }
+  }
+}
+async function uploadVoiceBuffer(buf) {
+  $('voice-prog').textContent = 'Uploading to robot...';
+  const r = await fetch('/api/voice/upload', { method: 'POST', body: buf });
+  const d = await r.json();
+  toast(d.error ? ('Error: ' + d.error) : 'Voice pack install started');
+  if (!d.error) pollVoiceProgress();
+}
+async function installVoice() {
+  const val = $('voice-select').value;
+  if (val === '__upload_pkg__') {
+    const file = $('voice-file').files[0];
+    if (!file) { toast('Select a .pkg file first'); return; }
+    try {
+      await uploadVoiceBuffer(await file.arrayBuffer());
+    } catch (e) { toast('Upload failed: ' + e); }
+    return;
+  }
+  let payload;
+  if (val === '__custom_url__') {
+    const url = $('voice-url').value.trim();
+    const md5 = $('voice-md5').value.trim();
+    if (!url) { toast('Enter a .pkg URL'); return; }
+    payload = { sid: 10000, url, md5: md5 || null };
+  } else {
+    const entry = voiceCatalog.find(c => c.id === val);
+    if (!entry) return;
+    payload = entry.kind === 'builtin'
+      ? { sid: entry.sid, default_lang: entry.default_lang }
+      : { sid: entry.sid, url: entry.url, md5: entry.md5 || null };
+  }
+  if (payload.url && payload.url.startsWith('https://')) {
+    $('voice-prog').textContent = 'Downloading in browser...';
+    try {
+      const resp = await fetch(payload.url);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      await uploadVoiceBuffer(await resp.arrayBuffer());
+      return;
+    } catch (_) {
+      // Fall back to direct robot download if browser CORS blocks fetch.
+    }
+  }
+  $('voice-prog').textContent = 'Starting...';
+  await postCmd('/api/voice/install', payload);
+  pollVoiceProgress();
+}
+
+async function loadWifi() {
+  try {
+    const w = await apiJson('/api/wifi');
+    $('wifi-cur-ssid').textContent = w.ssid || '—';
+    $('wifi-cur-ip').textContent = w.ip || '—';
+    if (w.signal_level !== null && w.signal_level !== undefined) {
+      $('wifi-cur-sig').textContent = w.signal_level < 0 ? (w.signal_level + ' dBm') : (w.link_quality + '%');
+    } else {
+      $('wifi-cur-sig').textContent = '—';
+    }
+  } catch (_) {}
+}
+async function scanWifi() {
+  const el = $('wifi-scan-list');
+  el.style.display = 'block';
+  el.textContent = 'Scanning 2.4 GHz networks...';
+  try {
+    const nets = await apiJson('/api/wifi/scan');
+    el.textContent = '';
+    if (!Array.isArray(nets) || !nets.length) {
+      el.textContent = 'No 2.4 GHz networks found.';
+      return;
+    }
+    nets.forEach(n => {
+      const row = document.createElement('div');
+      row.className = 'timer-item';
+      const left = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = n.ssid;
+      const meta = document.createElement('div');
+      meta.className = 'stat-lbl';
+      meta.textContent = n.security + ' · ' + n.signal + ' dBm';
+      left.appendChild(strong);
+      left.appendChild(meta);
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.style.minHeight = '36px';
+      btn.textContent = 'Select';
+      btn.onclick = () => { $('wifi-ssid').value = n.ssid; toast('Selected ' + n.ssid); };
+      row.appendChild(left);
+      row.appendChild(btn);
+      el.appendChild(row);
+    });
+  } catch (_) {
+    el.textContent = 'Wi-Fi scan failed.';
+  }
+}
+
 async function loadSysinfo() {
   const s = await apiJson('/api/sysinfo');
   $('sys-ram').textContent = s.mem_free_mb + ' / ' + s.mem_total_mb + ' MB';
   const hrs = Math.floor(s.uptime_sec / 3600);
   const mins = Math.floor((s.uptime_sec % 3600) / 60);
   $('sys-up').textContent = hrs + 'h ' + mins + 'm';
+  if ($('sys-clock')) $('sys-clock').textContent = s.clock || '—';
+  if ($('sched-clock')) $('sched-clock').textContent = s.clock || '—';
+  if ($('sys-ver')) $('sys-ver').textContent = s.version || '—';
+}
+async function rebootRobot() {
+  if (!confirm('Reboot the robot now?')) return;
+  await postCmd('/api/reboot');
 }
 
 window.addEventListener('resize', drawMap);

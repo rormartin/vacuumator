@@ -5,8 +5,8 @@ Vacuumator is a local, cloud-free Rust control stack for the rooted Xiaomi Mi Ro
 ## Features
 
 - **Zero cloud access**: Local MiIO Dummycloud (`UDP :8053`, `TCP :8053`) and FDS map receiver (`TCP :8079`) replace the Xiaomi cloud.
-- **Embedded Web UI**: Mobile-responsive UI on port `80` with live `RRMap` canvas, loading indicator, auto-refresh, Go-To, Zoned Clean, Manual D-pad, Scheduled Runs, Cleaning History, Consumables, Settings, and 2.4 GHz Wi-Fi configuration.
-- **Native Matter 1.6 RVC (`0x0074`)**: Direct local Google Home control with live status sync, Xiaomi fan speed names (`Whisper`, `Quiet`, `Balanced`, `Turbo`, `Max`), QR pairing in the Web UI, and autostart on boot.
+- **Embedded Web UI**: Mobile-responsive UI on port `80` with live `RRMap` canvas (zoom, pan, 90° rotate, loading indicator, auto-refresh), Spot & Zoned Clean, Go-To, Manual D-pad, Scheduled Runs, Cleaning History, Consumables, Voice Pack manager, Wi-Fi status & 2.4 GHz scan, Settings, and Reboot.
+- **Native Matter 1.6 RVC (`0x0074`)**: Direct local Google Home control with live status sync, Xiaomi fan speed names (`Quiet`, `Balanced`, `Turbo`, `Max`), QR pairing in the Web UI, and autostart on boot.
 - **Low memory footprint**: ~1.8 MB combined RSS (~430 KB for `vacuumator` + ~1.4 MB for `matter-service`), compared to ~58 MB RSS for Valetudo.
 
 ## From Stock Robot to Vacuumator + Google Home

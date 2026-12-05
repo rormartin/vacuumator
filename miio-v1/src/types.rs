@@ -1,44 +1,40 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Xiaomi V1 fan speed presets (matches `RoborockV1ValetudoRobot.js`).
+/// Official Xiaomi Mi Robot Vacuum Gen1 fan speed presets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FanSpeed {
-    Min,
-    Low,
-    Medium,
-    High,
+    Quiet,
+    Balanced,
+    Turbo,
     Max,
 }
 
 impl FanSpeed {
     pub fn as_v1_value(self) -> u32 {
         match self {
-            FanSpeed::Min => 1,
-            FanSpeed::Low => 38,
-            FanSpeed::Medium => 60,
-            FanSpeed::High => 75,
+            FanSpeed::Quiet => 38,
+            FanSpeed::Balanced => 60,
+            FanSpeed::Turbo => 75,
             FanSpeed::Max => 100,
         }
     }
 
     pub fn from_v1_value(val: u32) -> Self {
         match val {
-            0..=20 => FanSpeed::Min,
-            21..=49 => FanSpeed::Low,
-            50..=67 => FanSpeed::Medium,
-            68..=87 => FanSpeed::High,
+            0..=49 => FanSpeed::Quiet,
+            50..=67 => FanSpeed::Balanced,
+            68..=87 => FanSpeed::Turbo,
             _ => FanSpeed::Max,
         }
     }
 
     pub fn from_str_name(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
-            "min" | "whisper" => Some(FanSpeed::Min),
-            "low" | "quiet" => Some(FanSpeed::Low),
-            "medium" | "balanced" => Some(FanSpeed::Medium),
-            "high" | "turbo" => Some(FanSpeed::High),
+            "quiet" | "low" | "min" => Some(FanSpeed::Quiet),
+            "balanced" | "medium" => Some(FanSpeed::Balanced),
+            "turbo" | "high" => Some(FanSpeed::Turbo),
             "max" => Some(FanSpeed::Max),
             _ => None,
         }
@@ -326,6 +322,83 @@ impl CleanRecord {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceInfo {
+    pub sid_in_use: u32,
+    pub sid_version: u32,
+    pub language: String,
+    pub location: String,
+}
+
+impl VoiceInfo {
+    pub fn from_miio_value(v: &Value) -> Option<Self> {
+        let obj = v.as_array()?.first()?.as_object()?;
+        let sid_in_use = obj.get("sid_in_use").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let sid_version = obj.get("sid_version").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let language = match sid_in_use {
+            1 => "prc".to_string(),
+            2 => "tw".to_string(),
+            3 => "en".to_string(),
+            10000 => "custom".to_string(),
+            _ => obj
+                .get("language")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+                .to_string(),
+        };
+        let location = obj
+            .get("location")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        Some(Self {
+            sid_in_use,
+            sid_version,
+            language,
+            location,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceProgress {
+    pub state: u32,
+    pub progress: u32,
+    pub error: u32,
+    pub status: String,
+}
+
+impl VoiceProgress {
+    pub fn from_miio_value(v: &Value) -> Option<Self> {
+        let obj = v.as_array()?.first()?.as_object()?;
+        let state = obj.get("state").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let progress = obj.get("progress").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let error = obj.get("error").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let status = if error != 0 {
+            match error {
+                2 => "download_failed",
+                13 => "disk_full",
+                _ => "error",
+            }
+        } else {
+            match state {
+                1 => "downloading",
+                2 => "installing",
+                3 => "installed",
+                4 => "error",
+                _ => "idle",
+            }
+        }
+        .to_string();
+        Some(Self {
+            state,
+            progress,
+            error,
+            status,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ZoneRect {
     pub x1_mm: i32,
@@ -413,6 +486,9 @@ pub trait RobotController: Send + Sync {
     fn consumables(&self) -> Result<Consumables, String>;
     fn reset_consumable(&self, kind: ConsumableKind) -> Result<(), String>;
     fn start(&self) -> Result<(), String>;
+    fn spot(&self) -> Result<(), String> {
+        Err("spot cleaning not supported".to_string())
+    }
     fn pause(&self) -> Result<(), String>;
     fn stop(&self) -> Result<(), String>;
     fn home(&self) -> Result<(), String>;
@@ -446,6 +522,26 @@ pub trait RobotController: Send + Sync {
     fn clean_history(&self) -> Result<Vec<CleanRecord>, String> {
         Ok(Vec::new())
     }
+    fn voice_info(&self) -> Result<VoiceInfo, String> {
+        Err("voice info not supported".to_string())
+    }
+    fn voice_progress(&self) -> Result<VoiceProgress, String> {
+        Ok(VoiceProgress {
+            state: 0,
+            progress: 0,
+            error: 0,
+            status: "idle".to_string(),
+        })
+    }
+    fn install_voice_pack(
+        &self,
+        _url: Option<&str>,
+        _md5: Option<&str>,
+        _sid: u32,
+        _default_lang: Option<&str>,
+    ) -> Result<(), String> {
+        Err("voice pack install not supported".to_string())
+    }
     fn set_wifi(&self, ssid: &str, password: &str) -> Result<(), String>;
 }
 
@@ -467,7 +563,7 @@ mod tests {
         }]);
         let st = RobotStatus::from_miio_value(&status_json).unwrap();
         assert_eq!(st.state, RobotState::Cleaning);
-        assert_eq!(st.fan_preset, FanSpeed::High);
+        assert_eq!(st.fan_preset, FanSpeed::Turbo);
 
         let timers_json = json!([
             ["3549431", "on", ["00 11 * * 1,3,5", ["start_clean", {"repeat": 1}]]],
@@ -502,5 +598,15 @@ mod tests {
         assert!(!r9.complete);
         assert_eq!(r9.start_type, "schedule");
         assert_eq!(r9.clean_type, "zone");
+
+        let voice_json = json!([{"sid_in_use": 3, "sid_version": 5, "language": "en", "location": "de"}]);
+        let vi = VoiceInfo::from_miio_value(&voice_json).unwrap();
+        assert_eq!(vi.sid_in_use, 3);
+        assert_eq!(vi.language, "en");
+
+        let prog_json = json!([{"state": 1, "progress": 65, "error": 0}]);
+        let vp = VoiceProgress::from_miio_value(&prog_json).unwrap();
+        assert_eq!(vp.status, "downloading");
+        assert_eq!(vp.progress, 65);
     }
 }
