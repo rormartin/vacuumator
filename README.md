@@ -33,6 +33,7 @@ Follow the complete end-to-end guide in [From Stock Robot to Vacuumator](docs/ST
 | Document | Purpose |
 | :--- | :--- |
 | [docs/STOCK_TO_VACUUMATOR.md](docs/STOCK_TO_VACUUMATOR.md) | End-to-end guide from a stock Xiaomi Mi Robot Vacuum Gen1 to Vacuumator + Google Home. |
+| [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) | Mobile Web UI screenshots gallery (Map, Menu, Manual Control, Schedules, Consumables, Settings & Matter). |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Two-binary architecture, MiIO V1 protocol, Web UI, Upstart, and RAM budget. |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Automated and manual replacement of Valetudo, verification, and rollback. |
 | [docs/MATTER.md](docs/MATTER.md) | Matter 1.6 RVC (`0x0074`) setup, Google Home pairing, IPv6 firewall, and mDNS beacon. |
