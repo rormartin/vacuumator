@@ -44,10 +44,10 @@ Combined memory use is **~1.8 MB RSS** (~256 MB RAM free on the robot), compared
 ### 3. Embedded Web UI (`vacuumator`)
 - Served directly from a single compiled binary on `TCP :80` with no external assets, MQTT broker, or Node.js runtime.
 - Features:
-  - Live `RRMap` canvas with initial loading spinner and 5-second auto-refresh while running.
-  - Controls: Start, Pause, Stop, Home, Locate, Fan Speed, Go-To point, and Zoned Clean.
+  - Live `RRMap` canvas with zoom, pan, 90° rotation, initial loading spinner, and 5-second auto-refresh while running.
+  - Controls: Start, Spot (`app_spot`), Pause, Stop, Home, Locate, Fan Speed, Go-To point, and Zoned Clean.
   - Manual press-and-hold D-pad remote control.
-  - Scheduled Runs, Cleaning History (`get_clean_summary` / `get_clean_record`), Consumables (with reset), Carpet Mode, DND, Speaker Volume, Clean Stats, System Info, 2.4 GHz Wi-Fi configuration (`miIO.config_router`), and Matter controls.
+  - Scheduled Runs (with robot clock), Cleaning History (`get_clean_summary` / `get_clean_record`), Consumables (with reset), Voice Pack management (`get_current_sound` / `dnld_install_sound` + offline `.pkg` upload), Carpet Mode, DND, Speaker Volume, Wi-Fi status & 2.4 GHz scan (`wpa_cli`) + config (`miIO.config_router`), Clean Stats, System Info (clock, version, reboot), and Matter controls.
 
 ### 4. Upstart Supervision (`scripts/vacuumator.conf`)
 - Starts on `started network-interface INTERFACE=wlan0` and stops on `runlevel [06]`.

@@ -2,7 +2,7 @@ use crate::codec::{decode_packet, encode_packet, HELLO_PACKET};
 use crate::config::load_device_token;
 use crate::types::{
     CarpetMode, CleanRecord, CleanSummary, ConsumableKind, Consumables, DndConfig, FanSpeed,
-    RobotController, RobotStatus, TimerEntry, ZoneRect,
+    RobotController, RobotStatus, TimerEntry, VoiceInfo, VoiceProgress, ZoneRect,
 };
 use serde_json::{json, Value};
 use std::f64::consts::PI;
@@ -221,6 +221,11 @@ impl RobotController for MiioLocalClient {
         Ok(())
     }
 
+    fn spot(&self) -> Result<(), String> {
+        self.call("app_spot", json!([]))?;
+        Ok(())
+    }
+
     fn pause(&self) -> Result<(), String> {
         self.call("app_pause", json!([]))?;
         Ok(())
@@ -422,6 +427,42 @@ impl RobotController for MiioLocalClient {
             }
         }
         Ok(out)
+    }
+
+    fn voice_info(&self) -> Result<VoiceInfo, String> {
+        let res = self.call("get_current_sound", json!([]))?;
+        VoiceInfo::from_miio_value(&res)
+            .ok_or_else(|| format!("unexpected get_current_sound payload: {}", res))
+    }
+
+    fn voice_progress(&self) -> Result<VoiceProgress, String> {
+        let res = self.call("get_sound_progress", json!([]))?;
+        VoiceProgress::from_miio_value(&res)
+            .ok_or_else(|| format!("unexpected get_sound_progress payload: {}", res))
+    }
+
+    fn install_voice_pack(
+        &self,
+        url: Option<&str>,
+        md5: Option<&str>,
+        sid: u32,
+        default_lang: Option<&str>,
+    ) -> Result<(), String> {
+        let mut obj = serde_json::Map::new();
+        obj.insert("sid".to_string(), json!(sid));
+        if let Some(lang) = default_lang {
+            obj.insert("default".to_string(), json!(lang));
+        } else {
+            let u = url.ok_or_else(|| "missing voice pack url".to_string())?;
+            obj.insert("url".to_string(), json!(u));
+            if let Some(hash) = md5 {
+                if !hash.is_empty() {
+                    obj.insert("md5".to_string(), json!(hash));
+                }
+            }
+        }
+        self.call("dnld_install_sound", Value::Object(obj))?;
+        Ok(())
     }
 
     fn set_wifi(&self, ssid: &str, password: &str) -> Result<(), String> {

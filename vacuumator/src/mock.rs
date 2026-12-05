@@ -2,7 +2,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use miio_v1::{
     mm_to_px, CarpetMode, CleanRecord, CleanSummary, ConsumableKind, Consumables, DndConfig,
     FanSpeed, MapData, PointPx, RobotController, RobotPosePx, RobotState, RobotStatus, TimerEntry,
-    ZoneRect,
+    VoiceInfo, VoiceProgress, ZoneRect,
 };
 use std::sync::{Arc, Mutex};
 
@@ -231,6 +231,14 @@ impl RobotController for MockRobot {
         Ok(())
     }
 
+    fn spot(&self) -> Result<(), String> {
+        let mut s = self.inner.lock().map_err(|_| "mock lock poisoned".to_string())?;
+        s.status.state = RobotState::SpotCleaning;
+        s.status.state_code = 11;
+        s.status.in_cleaning = 1;
+        Ok(())
+    }
+
     fn set_fan_speed(&self, speed: FanSpeed) -> Result<(), String> {
         let mut s = self.inner.lock().map_err(|_| "mock lock poisoned".to_string())?;
         s.status.fan_preset = speed;
@@ -426,6 +434,38 @@ impl RobotController for MockRobot {
                 clean_type: "full".to_string(),
             },
         ])
+    }
+
+    fn voice_info(&self) -> Result<VoiceInfo, String> {
+        Ok(VoiceInfo {
+            sid_in_use: 3,
+            sid_version: 5,
+            language: "en".to_string(),
+            location: "en".to_string(),
+        })
+    }
+
+    fn voice_progress(&self) -> Result<VoiceProgress, String> {
+        Ok(VoiceProgress {
+            state: 3,
+            progress: 100,
+            error: 0,
+            status: "installed".to_string(),
+        })
+    }
+
+    fn install_voice_pack(
+        &self,
+        url: Option<&str>,
+        _md5: Option<&str>,
+        sid: u32,
+        default_lang: Option<&str>,
+    ) -> Result<(), String> {
+        eprintln!(
+            "[mock] dnld_install_sound sid={} default={:?} url={:?}",
+            sid, default_lang, url
+        );
+        Ok(())
     }
 
     fn set_wifi(&self, ssid: &str, password: &str) -> Result<(), String> {

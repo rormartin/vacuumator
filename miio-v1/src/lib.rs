@@ -18,5 +18,15 @@ pub use dummycloud::{spawn_dummycloud, DummycloudConfig, DummycloudHandle, DUMMY
 pub use map::{mm_to_px, parse_rrmap, px_to_mm, MapData, PointPx, RobotPosePx};
 pub use types::{
     CarpetMode, CleanRecord, CleanSummary, ConsumableKind, Consumables, DndConfig, FanSpeed,
-    RobotController, RobotState, RobotStatus, TimerEntry, ZoneRect,
+    RobotController, RobotState, RobotStatus, TimerEntry, VoiceInfo, VoiceProgress, ZoneRect,
 };
+
+pub fn md5_hex(data: &[u8]) -> String {
+    use md5::{Digest, Md5};
+    let digest = Md5::digest(data);
+    let mut out = String::with_capacity(32);
+    for b in digest {
+        out.push_str(&format!("{:02x}", b));
+    }
+    out
+}

@@ -8,7 +8,7 @@ These screenshots show the embedded Vacuumator Web UI at a phone viewport (`390x
 | :---: | :---: |
 | ![Map & Control](images/mobile-map.png) | ![Navigation Drawer](images/mobile-menu.png) |
 
-- **Map & Control**: Live `RRMap` canvas with View / Go-To / Zone modes, initial loading indicator, automatic 5-second refresh while active, Start / Pause / Stop / Home / Locate buttons, and Xiaomi fan speed presets (**Whisper**, **Quiet**, **Balanced**, **Turbo**, **Max**).
+- **Map & Control**: Live `RRMap` canvas with zoom, pan, 90° rotation, View / Go-To / Zone modes, initial loading indicator, automatic 5-second refresh while active, Start / Spot / Pause / Stop / Home / Locate buttons, and Xiaomi fan speed presets (**Whisper**, **Quiet**, **Balanced**, **Turbo**, **Max**).
 - **Navigation Drawer**: Mobile `☰` slide-out menu switching cleanly between all six sections.
 
 ## Manual Control and Scheduled Runs
@@ -35,7 +35,7 @@ These screenshots show the embedded Vacuumator Web UI at a phone viewport (`390x
 | :---: |
 | ![Settings & Matter](images/mobile-settings.png) |
 
-- **Settings & Info**: Matter 1.6 (Google Home) status, autostart toggle, live SVG QR code and manual pairing code, Carpet Mode, Do Not Disturb, Speaker Volume, 2.4 GHz Wi-Fi configuration, Clean Stats, and System Info.
+- **Settings & Info**: Matter 1.6 (Google Home) status, autostart toggle, live SVG QR code and manual pairing code, Carpet Mode, Do Not Disturb, Speaker Volume, Voice Pack catalog & offline `.pkg` upload, Wi-Fi status & 2.4 GHz scan, Clean Stats, Robot Clock, Version, and Reboot.
 
 ## Related Documentation
 
