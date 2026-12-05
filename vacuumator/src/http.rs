@@ -397,11 +397,11 @@ fn read_matter_status(ctx: &HttpContext) -> serde_json::Value {
         "binary_found": binary_found,
         "autostart": autostart,
         "ipv6_enabled": !ipv6_disabled,
-        "pid": pid,
-        "pairing_code": parsed.as_ref().and_then(|v| v.get("pairing_code")).cloned(),
-        "qr_text": parsed.as_ref().and_then(|v| v.get("qr_text")).cloned(),
-        "qr_svg": parsed.as_ref().and_then(|v| v.get("qr_svg")).cloned(),
-        "discriminator": parsed.as_ref().and_then(|v| v.get("discriminator")).cloned(),
+        "pid": if running { pid } else { None },
+        "pairing_code": if running { parsed.as_ref().and_then(|v| v.get("pairing_code")).cloned() } else { None },
+        "qr_text": if running { parsed.as_ref().and_then(|v| v.get("qr_text")).cloned() } else { None },
+        "qr_svg": if running { parsed.as_ref().and_then(|v| v.get("qr_svg")).cloned() } else { None },
+        "discriminator": if running { parsed.as_ref().and_then(|v| v.get("discriminator")).cloned() } else { None },
         "vendor_id": parsed.as_ref().and_then(|v| v.get("vendor_id")).cloned(),
         "product_id": parsed.as_ref().and_then(|v| v.get("product_id")).cloned(),
     })
@@ -413,10 +413,17 @@ fn stop_matter(ctx: &HttpContext) -> Result<(), String> {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
             if let Some(pid) = v.get("pid").and_then(|p| p.as_u64()) {
                 let _ = Command::new("kill").arg(pid.to_string()).status();
-                thread::sleep(Duration::from_millis(250));
+                let proc_path = format!("/proc/{}", pid);
+                for _ in 0..15 {
+                    if !Path::new(&proc_path).exists() {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
             }
         }
     }
+    let _ = fs::remove_file(&status_path);
     Ok(())
 }
 

@@ -746,18 +746,20 @@ async function loadMatter() {
     $('m-state').textContent = m.running ? 'Running' : (m.binary_found ? 'Stopped' : 'Not Installed');
     $('m-ipv6').textContent = m.ipv6_enabled ? 'IPv6 OK' : 'IPv6 Off';
     $('m-autostart').checked = !!m.autostart;
-    if (m.qr_svg && m.pairing_code) {
+    if (m.running && m.qr_svg && m.pairing_code) {
       $('m-qr-box').style.display = 'flex';
       $('m-qr-svg').innerHTML = m.qr_svg;
       $('m-code').textContent = m.pairing_code;
     } else {
       $('m-qr-box').style.display = 'none';
+      $('m-qr-svg').innerHTML = '';
+      $('m-code').textContent = '—';
     }
   } catch (_) {}
 }
 async function matterAction(url) {
   await postCmd(url);
-  setTimeout(loadMatter, 400);
+  await loadMatter();
 }
 function saveMatterAutostart() {
   postCmd('/api/matter/autostart', { enabled: $('m-autostart').checked });

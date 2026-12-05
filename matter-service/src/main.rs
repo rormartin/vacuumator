@@ -16,12 +16,13 @@ use miio_v1::{
     DEFAULT_DEVICE_CONF_PATH, DEFAULT_DEVICE_TOKEN_PATH, LOCAL_MIIO_PORT,
 };
 use rand::rngs::StdRng;
+use rand::RngExt;
 use rs_matter::crypto::{default_crypto, Crypto};
 use rs_matter::dm::clusters::basic_info::BasicInfoConfig;
 use rs_matter::dm::clusters::desc::{self, ClusterHandler as _};
 use rs_matter::dm::clusters::identify::{self, IdentifyHandler};
 use rs_matter::dm::clusters::mode::{rvc_clean_mode, rvc_run_mode, ModeHandler};
-use rs_matter::dm::devices::test::{DAC_PRIVKEY, TEST_DEV_ATT, TEST_DEV_COMM, TEST_DEV_DET};
+use rs_matter::dm::devices::test::{DAC_PRIVKEY, TEST_DEV_ATT, TEST_DEV_DET};
 use rs_matter::dm::devices::DEV_TYPE_ROBOTIC_VACUUM_CLEANER;
 use rs_matter::dm::endpoints::ROOT_ENDPOINT_ID;
 use rs_matter::dm::networks::eth::EthNetwork;
@@ -29,7 +30,9 @@ use rs_matter::dm::networks::SysNetifs;
 use rs_matter::dm::{Async, Dataver, EmptyHandler, Endpoint, Node};
 use rs_matter::error::Error;
 use rs_matter::pairing::qr::{no_optional_data, CommFlowType, Qr, QrPayload};
-use rs_matter::pairing::DiscoveryCapabilities;
+use rs_matter::pairing::{
+    BasicCommData, DiscoveryCapabilities, Spake2pVerifierPassword, Spake2pVerifierPasswordRef,
+};
 use rs_matter::persist::{DirKvBlobStore, VENDOR_KEYS_START};
 use rs_matter::DevCommData;
 use rs_matter::stack::eth::PreexistingEthernet;
@@ -136,9 +139,17 @@ fn main() -> Result<(), Error> {
         Arc::new(client)
     };
 
+    let (passcode, discriminator) = load_or_generate_comm_params(&store_dir);
+    let comm_data = BasicCommData {
+        password: Spake2pVerifierPassword::new_from_ref(Spake2pVerifierPasswordRef::new(
+            &passcode.to_le_bytes(),
+        )),
+        discriminator,
+    };
+
     let stack = MATTER_STACK.uninit().init_with(MatterStack::init(
         &VACUUMATOR_DEV_DET,
-        TEST_DEV_COMM,
+        DevCommData::Passcode(comm_data.clone()),
         &TEST_DEV_ATT,
     ));
 
@@ -147,7 +158,7 @@ fn main() -> Result<(), Error> {
     let mut rand = crypto.rand()?;
 
     futures_lite::future::block_on(stack.startup(&crypto, &mut store))?;
-    write_matter_status(&store_dir);
+    write_matter_status(&store_dir, &comm_data);
     let kv = stack.kv(store);
 
     let run_mode = ModeHandler::new(
@@ -203,10 +214,65 @@ fn main() -> Result<(), Error> {
     futures_lite::future::block_on(matter)
 }
 
-fn write_matter_status(store_dir: &Path) {
-    let DevCommData::Passcode(comm_data) = TEST_DEV_COMM else {
-        return;
+fn is_valid_matter_passcode(code: u32) -> bool {
+    if code == 0 || code > 99_999_998 {
+        return false;
+    }
+    !matches!(
+        code,
+        11_111_111
+            | 22_222_222
+            | 33_333_333
+            | 44_444_444
+            | 55_555_555
+            | 66_666_666
+            | 77_777_777
+            | 88_888_888
+            | 99_999_999
+            | 12_345_678
+            | 87_654_321
+    )
+}
+
+fn load_or_generate_comm_params(store_dir: &Path) -> (u32, u16) {
+    let comm_path = store_dir.join("comm.json");
+    if let Ok(raw) = fs::read_to_string(&comm_path) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let (Some(p), Some(d)) = (
+                v.get("passcode").and_then(|x| x.as_u64()),
+                v.get("discriminator").and_then(|x| x.as_u64()),
+            ) {
+                let p = p as u32;
+                let d = (d as u16) & 0x0FFF;
+                if is_valid_matter_passcode(p) {
+                    return (p, d);
+                }
+            }
+        }
+    }
+
+    let mut rng = rand::make_rng::<StdRng>();
+    let passcode = loop {
+        let candidate: u32 = rng.random_range(1..=99_999_998);
+        if is_valid_matter_passcode(candidate) {
+            break candidate;
+        }
     };
+    let discriminator: u16 = rng.random_range(0..=4095);
+
+    let _ = fs::create_dir_all(store_dir);
+    let _ = fs::write(
+        &comm_path,
+        serde_json::to_vec(&serde_json::json!({
+            "passcode": passcode,
+            "discriminator": discriminator,
+        }))
+        .unwrap_or_default(),
+    );
+    (passcode, discriminator)
+}
+
+fn write_matter_status(store_dir: &Path, comm_data: &BasicCommData) {
     let _ = fs::create_dir_all(store_dir);
     let pairing_code = comm_data.compute_pretty_pairing_code();
     let payload = QrPayload::new(
