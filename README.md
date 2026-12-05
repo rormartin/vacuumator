@@ -16,7 +16,7 @@ Follow the complete end-to-end guide in [From Stock Robot to Vacuumator](docs/ST
 1. **Reset (if needed)**: Perform a hardware factory reset if stock firmware blocks local OTA ([Recovery Plan](docs/RECOVERY.md)).
 2. **Build rooted image**: Generate a rooted Gen1 `.pkg` with your SSH key via [Dustfab](https://fab.valetudo.cloud/) ([Valetudo Roborock Guide](https://valetudo.cloud/pages/installation/roborock/)).
 3. **Flash locally**: Flash the `.pkg` over the robot's AP Wi-Fi using [valetudo-helper-miioota](https://github.com/Hypfer/valetudo-helper-miioota).
-4. **Replace Valetudo**: Run [replace-valetudo.sh](scripts/replace-valetudo.sh) to install `vacuumator` + `matter-service`, remove all Valetudo files, and audit the robot ([Migration Guide](docs/MIGRATION.md)).
+4. **Replace Valetudo**: Download the prebuilt ARMv7 binaries from [GitHub Releases](https://github.com/rormartin/vacuumator/releases/latest) (or build from source) and run [replace-valetudo.sh](scripts/replace-valetudo.sh) to install `vacuumator` + `matter-service`, remove all Valetudo files, and audit the robot ([Migration Guide](docs/MIGRATION.md)).
 5. **Pair Google Home**: Open `http://<ROBOT_IP>` -> **Settings & Info** -> **Matter (Google Home)** and scan the QR code ([Matter Guide](docs/MATTER.md)).
 
 ## Repository Layout

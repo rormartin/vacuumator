@@ -21,9 +21,36 @@ This document describes the full process to replace Valetudo with Vacuumator on 
 
 1. A rooted Xiaomi Mi Robot Vacuum Gen1 with SSH root access.
 2. Your SSH private key (for example, `backups/ssh/robot.key`).
-3. Rust with the `armv7-unknown-linux-musleabihf` target installed on your workstation (see [Development Guide](DEVELOPMENT.md)).
+3. Either:
+   - Prebuilt ARMv7 binaries from [GitHub Releases](https://github.com/rormartin/vacuumator/releases/latest) (no Rust toolchain required), or
+   - Rust with the `armv7-unknown-linux-musleabihf` target installed on your workstation to build from source (see [Development Guide](DEVELOPMENT.md)).
 
-## Automated Migration (Recommended)
+## Deploying Prebuilt Release Artifacts (No Rust Required)
+
+Every release on [GitHub Releases](https://github.com/rormartin/vacuumator/releases) publishes four files:
+- `vacuumator-armv7-musl`
+- `matter-service-armv7-musl`
+- `vacuumator.conf`
+- `SHA256SUMS.txt`
+
+1. Download the latest release assets into a local folder and verify their SHA-256 checksums:
+   ```bash
+   mkdir -p release-dist && cd release-dist
+   gh release download --repo rormartin/vacuumator
+   sha256sum -c SHA256SUMS.txt
+   cd ..
+   ```
+   (Or download the four files manually from https://github.com/rormartin/vacuumator/releases/latest into `release-dist/`.)
+2. Run [replace-valetudo.sh](../scripts/replace-valetudo.sh) with `--release-dir`:
+   ```bash
+   scripts/replace-valetudo.sh \
+     --host <ROBOT_IP> \
+     --key backups/ssh/robot.key \
+     --release-dir ./release-dist \
+     --enable-matter-autostart
+   ```
+
+## Automated Migration from Source
 
 Use [replace-valetudo.sh](../scripts/replace-valetudo.sh) to build, back up, deploy, clean, and verify the robot in one command.
 
