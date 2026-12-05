@@ -205,8 +205,7 @@ fn main() -> Result<(), Error> {
 
     let mdns_beacon = pin!(async {
         loop {
-            let secs = if stack.matter().has_fabrics() { 30 } else { 3 };
-            embassy_time::Timer::after(embassy_time::Duration::from_secs(secs)).await;
+            embassy_time::Timer::after(embassy_time::Duration::from_secs(3)).await;
             stack.matter().transport().notify_mdns_changed();
         }
         #[allow(unreachable_code)]
