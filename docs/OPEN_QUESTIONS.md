@@ -28,11 +28,9 @@ Based on `vendor/rs-matter/docs/Matter_clusters-Implementation_usage_and_support
   3. **Valetudo REST client and state mapping**: Implement `ModeHooks` for `RvcRunMode` and `RvcCleanMode`, plus state polling against Valetudo's localhost REST API (`BasicControlCapability`, `FanSpeedControlCapability`, `StatusStateAttribute`).
   4. **Device descriptor and endpoint composition**: Wire Endpoint 1 with device type `0x0074` (Robotic Vacuum Cleaner), `Identify`, `RvcRunMode`, `RvcCleanMode`, `RvcOperationalState`, and optional `PowerSource` (battery).
 
-## Local Toolchain and Build Blockers (Verified on Host)
+## Local Toolchain Notes (Verified on Host)
 
-1. **Valetudo `npm install` blocked by `EALLOWGIT`**:
-   The host npm configuration disables git dependencies (`Fetching packages of type "git" have been disabled`). `vendor/Valetudo` depends on `upx`, `hashlru`, `eslint-plugin-sort-requires`, and `swagger-jsdoc` via `git+https://` URLs. Decide whether to allow git fetches in npm or build inside an isolated container.
-2. **Valetudo Node.js version**:
-   Host has Node `v20.19.2` and npm `9.2.0`. Root `vendor/Valetudo/package.json` requires `node >= 20`, while `.github/workflows/release.yml` builds release binaries with Node `22.x` (`@yao-pkg/pkg` targeting `node22-linuxstatic-armv7`). Verify whether `build_armv7` succeeds on Node 20 or requires Node 22.
-3. **Rust MSRV and ARM cross-compilation**:
-   Host has Debian `rustc 1.85.1` (`x86_64-unknown-linux-gnu` only) and no `rustup` or ARM cross-linker. `vendor/rs-matter/Cargo.toml` requires `rust-version = "1.92"`. Decide whether to install `rustup` (Rust >= 1.92), add target `armv7-unknown-linux-musleabihf`, and choose a musl cross-linker (such as `zig` or an ARM musl GCC toolchain).
+1. **Valetudo Node.js build (skipped by choice)**:
+   Building Valetudo's Node.js software is not part of the current goal. Note for future work: `npm install` is blocked by the host's `EALLOWGIT` policy (`Fetching packages of type "git" have been disabled`), and `.github/workflows/release.yml` uses Node `22.x` while the host has Node `v20.19.2`.
+2. **Rust ARMv7 musl cross-compilation (verified)**:
+   `rustup` stable `rustc 1.100.1` with target `armv7-unknown-linux-musleabihf` and bundled `rust-lld` (`matter-service/.cargo/config.toml`) compiles and statically links `matter-service` with `rs-matter` cleanly on this host. Runtime execution on the robot's Ubuntu 14.04 / kernel 3.4.x remains unverified (see Question 3 above).

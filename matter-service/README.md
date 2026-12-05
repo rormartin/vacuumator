@@ -6,7 +6,7 @@ This crate is a placeholder binary and library for a future native Rust Matter s
 
 - `Cargo.toml` adds `rs-matter` as a **local path dependency** (`path = "../vendor/rs-matter/rs-matter"`).
 - That checkout is pinned to commit `90e078a2bd1c4c9293e95248ae1bd6ad0afd3985` (version `0.5.1`).
-- **MSRV requirement**: `vendor/rs-matter/Cargo.toml` sets `rust-version = "1.92"`. This host currently has Debian `rustc 1.85.1` without `rustup`.
+- **MSRV requirement**: `vendor/rs-matter/Cargo.toml` sets `rust-version = "1.92"`. Verified on this host with `rustup` stable `rustc 1.100.1`.
 
 ## RVC Cluster Support in `rs-matter`
 
@@ -31,5 +31,13 @@ Optional mDNS / crypto features are defined in `vendor/rs-matter/examples/Cargo.
 
 ## ARM Cross-Compilation Target
 
-- Target candidate: `armv7-unknown-linux-musleabihf` for static linking against musl, avoiding glibc version mismatches with Ubuntu 14.04 on the robot.
-- Current host status: `rustup` and ARM cross-linkers are not installed yet. Ask before installing `rustup`, the `armv7-unknown-linux-musleabihf` target, and a musl cross-linker (such as `zig` or an ARM musl toolchain).
+- Target: `armv7-unknown-linux-musleabihf` with static musl linking (`+crt-static`) to avoid glibc version mismatches with Ubuntu 14.04 on the robot.
+- Linker configuration lives in `.cargo/config.toml` and uses Rust's bundled `rust-lld` (`-C linker-flavor=ld.lld`).
+- Verified build command (run from `matter-service/` so Cargo reads `.cargo/config.toml`):
+
+```sh
+cd matter-service
+cargo build --target armv7-unknown-linux-musleabihf
+```
+
+- Verified output: `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked` (hard-float ABI).
