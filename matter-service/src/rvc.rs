@@ -118,13 +118,7 @@ pub fn map_clean_mode_to_fan(mode: ModeId) -> Option<FanSpeed> {
 
 pub fn map_status_to_op_state(status: &RobotStatus) -> OperationalStateEnum {
     match status.state {
-        RobotState::Docked => {
-            if status.battery < 100 {
-                OperationalStateEnum::Charging
-            } else {
-                OperationalStateEnum::Docked
-            }
-        }
+        RobotState::Docked => OperationalStateEnum::Docked,
         RobotState::Idle => OperationalStateEnum::Stopped,
         RobotState::Cleaning
         | RobotState::SpotCleaning
