@@ -2,10 +2,14 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
 
 pub const DEFAULT_DEVICE_CONF_PATH: &str = "/mnt/default/device.conf";
 pub const DEFAULT_DEVICE_TOKEN_PATH: &str = "/mnt/data/miio/device.token";
 pub const EXPECTED_V1_MODEL: &str = "rockrobo.vacuum.v1";
+pub const DEFAULT_TOKEN_WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+pub const DEFAULT_TOKEN_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceConf {
@@ -86,6 +90,35 @@ pub fn load_device_token(path: impl AsRef<Path>) -> io::Result<[u8; 16]> {
     parse_token_bytes(&raw)
 }
 
+/// Wait for `device.token` to appear and contain a valid token.
+/// Retries on `NotFound` and `InvalidData` (for example, while `/mnt/data`
+/// mounts or `miio_client` writes the token at boot) up to `timeout`.
+pub fn load_device_token_with_retry(
+    path: impl AsRef<Path>,
+    timeout: Duration,
+    interval: Duration,
+) -> io::Result<[u8; 16]> {
+    let path = path.as_ref();
+    let start = Instant::now();
+    loop {
+        match load_device_token(path) {
+            Ok(tok) => return Ok(tok),
+            Err(e) => {
+                let retryable = matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::InvalidData
+                );
+                let elapsed = start.elapsed();
+                if !retryable || elapsed >= timeout {
+                    return Err(e);
+                }
+                let remaining = timeout.saturating_sub(elapsed);
+                thread::sleep(interval.min(remaining));
+            }
+        }
+    }
+}
+
 fn trim_trailing_newlines(bytes: &[u8]) -> &[u8] {
     let mut end = bytes.len();
     while end > 0 && (bytes[end - 1] == b'\n' || bytes[end - 1] == b'\r' || bytes[end - 1] == b' ') {
@@ -136,5 +169,51 @@ mod tests {
             tok,
             [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff]
         );
+    }
+
+    #[test]
+    fn retry_waits_until_device_token_appears() {
+        let dir = std::env::temp_dir().join(format!(
+            "vacuumator-token-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::create_dir_all(&dir);
+        let token_path = dir.join("device.token");
+        let _ = fs::remove_file(&token_path);
+
+        let writer_path = token_path.clone();
+        let writer = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(60));
+            fs::write(&writer_path, b"0123456789abcdef\n").unwrap();
+        });
+
+        let tok = load_device_token_with_retry(
+            &token_path,
+            Duration::from_secs(2),
+            Duration::from_millis(20),
+        )
+        .unwrap();
+        writer.join().unwrap();
+        let _ = fs::remove_file(&token_path);
+        let _ = fs::remove_dir(&dir);
+
+        assert_eq!(&tok, b"0123456789abcdef");
+    }
+
+    #[test]
+    fn retry_times_out_when_token_missing() {
+        let missing = std::env::temp_dir().join(format!(
+            "vacuumator-missing-token-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&missing);
+
+        let err = load_device_token_with_retry(
+            &missing,
+            Duration::from_millis(60),
+            Duration::from_millis(20),
+        )
+        .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 }

@@ -4,8 +4,9 @@ mod updater;
 
 use http::{maybe_autostart_matter, serve_http, spawn_fds_receiver, HttpContext};
 use miio_v1::{
-    load_device_conf, load_device_token, spawn_dummycloud, DummycloudConfig, MapData,
-    MiioLocalClient, RobotController, DEFAULT_DEVICE_CONF_PATH, DEFAULT_DEVICE_TOKEN_PATH,
+    load_device_conf, load_device_token, load_device_token_with_retry, spawn_dummycloud,
+    DummycloudConfig, MapData, MiioLocalClient, RobotController, DEFAULT_DEVICE_CONF_PATH,
+    DEFAULT_DEVICE_TOKEN_PATH, DEFAULT_TOKEN_POLL_INTERVAL, DEFAULT_TOKEN_WAIT_TIMEOUT,
     DUMMYCLOUD_PORT, LOCAL_MIIO_PORT,
 };
 use mock::MockRobot;
@@ -118,6 +119,29 @@ fn main() {
     };
     let token = match load_device_token(&device_token_path) {
         Ok(t) => t,
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData
+            ) =>
+        {
+            eprintln!(
+                "[vacuumator] waiting for {} (up to {}s)...",
+                device_token_path.display(),
+                DEFAULT_TOKEN_WAIT_TIMEOUT.as_secs()
+            );
+            match load_device_token_with_retry(
+                &device_token_path,
+                DEFAULT_TOKEN_WAIT_TIMEOUT,
+                DEFAULT_TOKEN_POLL_INTERVAL,
+            ) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("Failed to read {}: {}", device_token_path.display(), e);
+                    std::process::exit(1);
+                }
+            }
+        }
         Err(e) => {
             eprintln!("Failed to read {}: {}", device_token_path.display(), e);
             std::process::exit(1);

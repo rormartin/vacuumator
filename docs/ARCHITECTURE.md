@@ -50,7 +50,7 @@ Combined memory use is **~1.8 MB RSS** (~256 MB RAM free on the robot), compared
   - Scheduled Runs (with robot clock), Cleaning History (`get_clean_summary` / `get_clean_record`), Consumables (with reset), Voice Pack management (`get_current_sound` / `dnld_install_sound` + offline `.pkg` upload), Carpet Mode, DND, Speaker Volume, Wi-Fi status & 2.4 GHz scan (`wpa_cli`) + config (`miIO.config_router`), Software Updates (one-click pure-Rust TLS + offline `.tar.gz` upload with SHA-256 and ARMv7 ELF checks), Clean Stats, System Info (clock, version, reboot), and Matter controls.
 
 ### 4. Upstart Supervision (`scripts/vacuumator.conf`)
-- Starts on `started network-interface INTERFACE=wlan0` and stops on `runlevel [06]`.
+- Starts on `filesystem and started network-interface INTERFACE=wlan0` and stops on `runlevel [06]`.
 - Uses `oom score 1000`, `respawn limit 10 90`, `limit as 209715200 209715200` (200 MB), and a `post-stop` script to stop `matter-service` cleanly.
 
 ## Related Documentation
