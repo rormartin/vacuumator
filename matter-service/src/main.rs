@@ -13,8 +13,9 @@ use matter_service::rvc::{
     RVC_OP_STATE_CLUSTER,
 };
 use miio_v1::{
-    load_device_conf, load_device_token, MiioLocalClient, RobotController,
-    DEFAULT_DEVICE_CONF_PATH, DEFAULT_DEVICE_TOKEN_PATH, LOCAL_MIIO_PORT,
+    load_device_conf, load_device_token, load_device_token_with_retry, MiioLocalClient,
+    RobotController, DEFAULT_DEVICE_CONF_PATH, DEFAULT_DEVICE_TOKEN_PATH,
+    DEFAULT_TOKEN_POLL_INTERVAL, DEFAULT_TOKEN_WAIT_TIMEOUT, LOCAL_MIIO_PORT,
 };
 use rand::rngs::StdRng;
 use rand::RngExt;
@@ -138,10 +139,34 @@ fn main() -> Result<(), Error> {
             );
             std::process::exit(1);
         });
-        let token = load_device_token(&device_token_path).unwrap_or_else(|e| {
-            eprintln!("Failed to read {}: {}", device_token_path.display(), e);
-            std::process::exit(1);
-        });
+        let token = match load_device_token(&device_token_path) {
+            Ok(t) => t,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData
+                ) =>
+            {
+                eprintln!(
+                    "[matter-service] waiting for {} (up to {}s)...",
+                    device_token_path.display(),
+                    DEFAULT_TOKEN_WAIT_TIMEOUT.as_secs()
+                );
+                load_device_token_with_retry(
+                    &device_token_path,
+                    DEFAULT_TOKEN_WAIT_TIMEOUT,
+                    DEFAULT_TOKEN_POLL_INTERVAL,
+                )
+                .unwrap_or_else(|e| {
+                    eprintln!("Failed to read {}: {}", device_token_path.display(), e);
+                    std::process::exit(1);
+                })
+            }
+            Err(e) => {
+                eprintln!("Failed to read {}: {}", device_token_path.display(), e);
+                std::process::exit(1);
+            }
+        };
         info!("Loaded robot model={} did={}", conf.model, conf.did);
         let target: SocketAddr = format!("127.0.0.1:{}", LOCAL_MIIO_PORT).parse().unwrap();
         let client = MiioLocalClient::new(target, conf.did, token, Some(device_token_path))

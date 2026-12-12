@@ -787,9 +787,19 @@ fn ensure_matter_ipv6_firewall() {
         &["OUTPUT", "-o", "wlan0", "-d", "ff02::/16", "-j", "ACCEPT"],
     ];
     for rule in rules {
-        let check = Command::new("ip6tables").arg("-C").args(*rule).status();
+        let check = Command::new("ip6tables")
+            .arg("-C")
+            .args(*rule)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
         if !matches!(check, Ok(s) if s.success()) {
-            let _ = Command::new("ip6tables").arg("-I").args(*rule).status();
+            let _ = Command::new("ip6tables")
+                .arg("-I")
+                .args(*rule)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
         }
     }
 }

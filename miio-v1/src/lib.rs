@@ -11,8 +11,9 @@ pub mod types;
 pub use client::{MiioLocalClient, LOCAL_MIIO_PORT};
 pub use codec::{build_gslb_response, decode_packet, encode_packet, HELLO_PACKET};
 pub use config::{
-    load_device_conf, load_device_token, DeviceConf, DEFAULT_DEVICE_CONF_PATH,
-    DEFAULT_DEVICE_TOKEN_PATH, EXPECTED_V1_MODEL,
+    load_device_conf, load_device_token, load_device_token_with_retry, DeviceConf,
+    DEFAULT_DEVICE_CONF_PATH, DEFAULT_DEVICE_TOKEN_PATH, DEFAULT_TOKEN_POLL_INTERVAL,
+    DEFAULT_TOKEN_WAIT_TIMEOUT, EXPECTED_V1_MODEL,
 };
 pub use dummycloud::{spawn_dummycloud, DummycloudConfig, DummycloudHandle, DUMMYCLOUD_PORT};
 pub use map::{mm_to_px, parse_rrmap, px_to_mm, MapData, PointPx, RobotPosePx};
