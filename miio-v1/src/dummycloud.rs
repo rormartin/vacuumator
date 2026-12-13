@@ -75,12 +75,20 @@ pub fn spawn_dummycloud(cfg: DummycloudConfig) -> io::Result<DummycloudHandle> {
             let (len, peer) = match socket.recv_from(&mut buf) {
                 Ok(v) => v,
                 Err(e)
-                    if e.kind() == io::ErrorKind::WouldBlock
-                        || e.kind() == io::ErrorKind::TimedOut =>
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock
+                            | io::ErrorKind::TimedOut
+                            | io::ErrorKind::Interrupted
+                    ) =>
                 {
                     continue;
                 }
-                Err(_) => break,
+                Err(e) => {
+                    eprintln!("[dummycloud] recv_from error (continuing): {}", e);
+                    thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
             };
 
             let raw = &buf[..len];
